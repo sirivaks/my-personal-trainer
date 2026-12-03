@@ -56,3 +56,5 @@
 .fit-shell :is(p,h1,h2,h3,button,label){overflow-wrap:anywhere}
 .fit-shell .fit-list>div{flex-wrap:wrap;min-width:0}
 .fit-shell .fit-list section,.fit-shell .fit-actions{min-width:0;max-width:100%}
+
+.el-date-actions>.el-day-arrow{min-inline-size:44px;min-block-size:44px;padding:0;flex:none;font-size:1.1em}

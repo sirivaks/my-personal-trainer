@@ -5,3 +5,34 @@
 .nutrition-logging summary { cursor: pointer; padding-block: .55rem; }
 .nutrition-logging [aria-pressed="true"] { outline: 2px solid currentColor; outline-offset: 2px; }
 .nutrition-logging .el-error:not(:empty) { color: #8b2830; }
+
+.nutrition-logging .diary-totals ul { display: flex; flex-wrap: wrap; gap: .35rem 1rem; padding: 0; margin-bottom: 0; list-style: none; }
+.nutrition-logging .diary-plan-summary { display: flex; align-items: center; gap: 1rem; min-height: 44px; }
+.nutrition-logging .diary-plan-image {
+  display: block;
+  flex: none;
+  overflow: hidden;
+  background: #ece3d5;
+  width: clamp(64px, 23vw, 88px);
+  height: auto;
+  aspect-ratio: 1;
+  border-radius: 12px;
+}
+.nutrition-logging .diary-plan-image > img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.nutrition-logging .diary-plan-summary::after { content: '›'; margin-inline-start: auto; }
+.nutrition-logging .diary-planned[open] .diary-plan-summary::after { transform: rotate(90deg); }
+.nutrition-logging .diary-feedback:empty { display: none; }
+.nutrition-logging .diary-meal { padding-block: 1rem; border-top: 1px solid var(--line, #ded4c7); }
+.nutrition-logging .diary-meal-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; }
+.nutrition-logging .diary-meal-heading h3 { margin: 0; }
+.nutrition-logging button { min-height: 44px; }
+.nutrition-logging .diary-source { display: grid; gap: .65rem; padding-block-start: .5rem; }
+.nutrition-logging .diary-source > h4, .nutrition-logging .diary-source > p { margin-block: 0; }
+.nutrition-logging .diary-source > button { justify-self: start; }
+.nutrition-logging .diary-editor :focus { scroll-margin-block: 6rem; }
+.nutrition-logging form .diary-confirm { display: flex; align-items: center; gap: .65rem; min-height: 44px; }
+.nutrition-logging form .diary-confirm input { width: 1.25rem; height: 1.25rem; flex: none; }

@@ -1,4 +1,4 @@
-import type { Snapshot } from '../domain/models';
+import { MEAL_SLOTS, type MealSlot, type Snapshot } from '../domain/models';
 
 export const SHEETS_TAB = 'Eluniva_v1';
 export const SHEETS_HEADER = ['schema_version', 'operation_id', 'subject', 'kind', 'entity_id', 'base_version', 'action', 'timestamp', 'payload'] as const;
@@ -51,6 +51,7 @@ const outcome = (v: unknown): Snapshot['workouts'][number]['outcome'] => {
   if (v === 'completed' || v === 'modified' || v === 'skipped' || v === 'stopped' || v === 'recovery_chosen') return v;
   return invalid();
 };
+const mealSlot = (v: unknown): MealSlot => MEAL_SLOTS.find(slot => slot === v) ?? invalid();
 const exercise = (v: unknown) => {
   if (!isRecord(v)) return invalid();
   return { name: text(v.name), sets: maybeAmount(v.sets,50,true), reps: maybeAmount(v.reps,1000,true), loadKg: maybeAmount(v.loadKg,500) };
@@ -62,7 +63,7 @@ export function cleanSheetsRow<K extends SheetsKind>(kind: K, raw: unknown): Sna
   switch (kind) {
     case 'days': row = { date:sheetsDate(raw.date), workout:maybeText(raw.workout), meal:maybeText(raw.meal) }; break;
     case 'workouts': row = { id, date:sheetsDate(raw.date), name:text(raw.name), outcome:outcome(raw.outcome), loadKg:maybeAmount(raw.loadKg,500), exercises:list(raw.exercises ?? [], exercise) }; break;
-    case 'meals': row = { id, date:sheetsDate(raw.date), name:text(raw.name), portion:maybeText(raw.portion), calories:maybeAmount(raw.calories,20000), protein:maybeAmount(raw.protein,1000), carbs:maybeAmount(raw.carbs,1000), fat:maybeAmount(raw.fat,1000), fibre:maybeAmount(raw.fibre,500) }; break;
+    case 'meals': row = { id, date:sheetsDate(raw.date), name:text(raw.name), portion:maybeText(raw.portion), calories:maybeAmount(raw.calories,20000), protein:maybeAmount(raw.protein,1000), carbs:maybeAmount(raw.carbs,1000), fat:maybeAmount(raw.fat,1000), fibre:maybeAmount(raw.fibre,500), ...(raw.mealSlot === undefined ? {} : {mealSlot:mealSlot(raw.mealSlot)}) }; break;
     case 'steps': row = { id, date:sheetsDate(raw.date), steps:bounded(raw.steps,100000,true) }; break;
     case 'custom': row = { id, name:text(raw.name), exercises:list(raw.exercises,v => text(v),1) }; break;
     case 'scheduled': row = { id, date:sheetsDate(raw.date), templateId:stableId(raw.templateId), name:text(raw.name), exercises:list(raw.exercises,v => text(v),1) }; break;

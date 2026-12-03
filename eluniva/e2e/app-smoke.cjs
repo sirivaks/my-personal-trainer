@@ -34,8 +34,13 @@ async function steps(page,value) {
   await expectText(page.locator('main'), new RegExp(value.replace(/\B(?=(\d{3})+(?!\d))/g,',?')));
 }
 const mealName='Synthetic Rowan meal';
+async function openMealDraft(page,slot='lunch') {
+  await button(page,'Add food to '+slot).click();
+  await button(page,'Enter food manually').click();
+}
 async function meals(page) {
   await tab(page,'Nutrition');
+  await openMealDraft(page);
   const field=page.getByLabel('Meal name',{exact:true});
   await field.fill(mealName);
   await page.getByText('Optional nutrition values',{exact:true}).click();
@@ -45,12 +50,14 @@ async function meals(page) {
   await entry.waitFor();
   await expectText(entry,/0 kcal/);
   await expectText(entry,/not recorded/i);
+  await openMealDraft(page);
   await field.fill('Synthetic Rowan unknown meal');
   await button(page,'Log meal').click();
   await page.getByText('Synthetic Rowan unknown meal',{exact:true}).waitFor();
   await expectText(page.locator('main'),/partial/i);
   await button(entry,'Edit').click();
   await page.getByLabel('Portion (optional)',{exact:true}).fill('1.5 bowls');
+  await page.getByLabel('These nutrition values apply to the edited portion.').check();
   await button(page,'Save edit').click();
   await page.getByText('Meal updated.',{exact:true}).waitFor();
   assert.equal(await entry.count(),1);
@@ -94,4 +101,4 @@ async function layout(page) {
   await page.evaluate(()=>[...document.querySelectorAll('style')].find(el=>el.textContent.includes('font-size: 200%'))?.remove());
 }
 
-module.exports = {assert, expectText, button, upright, reflow, enter, tab, steps, meals, signOut, layout, mealName};
+module.exports = {assert, expectText, button, upright, reflow, enter, tab, steps, meals, signOut, layout, mealName, openMealDraft};

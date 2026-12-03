@@ -10,6 +10,8 @@
     "src/domain/models.ts",
     "src/domain/ports.ts",
     "src/features/fitness/fitness-domain.ts",
-    "src/features/logging/validation.ts"
+    "src/features/logging/validation.ts",
+    "src/domain/programmes.ts",
+    "src/domain/analytics.ts"
   ]
 }

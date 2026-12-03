@@ -266,6 +266,36 @@
           "bytes": 53956
         }
       }
+    },
+    "food-planned": {
+      "id": "food-planned",
+      "category": "nutrition-planned",
+      "version": 1,
+      "orientation": "square",
+      "aspectRatio": "1:1",
+      "focus": {
+        "x": 0.5,
+        "y": 0.5,
+        "cssObjectPosition": "50% 50%"
+      },
+      "usage": "Decorative planned meal inspiration only; not consumption or nutrition evidence.",
+      "decorative": true,
+      "alt": "",
+      "descriptiveAlt": "Dal and rice in warm earthenware on pale stone.",
+      "fallbackColor": "#F5EEE5",
+      "provenance": {
+        "source": "Original OpenAI image generation for Eluniva",
+        "referenceAssets": [],
+        "license": "No external stock asset; output use subject to applicable OpenAI terms."
+      },
+      "variants": {
+        "320": {
+          "path": "images/food-planned.webp",
+          "width": 320,
+          "height": 320,
+          "bytes": 21566
+        }
+      }
     }
   }
 }

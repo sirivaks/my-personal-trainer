@@ -1,7 +1,7 @@
 import { test, expect, type Page } from '@playwright/test'
 import smoke from './app-smoke.cjs'
 
-const { button, enter, tab, steps, meals, signOut, layout, upright, mealName } = smoke
+const { button, enter, tab, steps, meals, signOut, layout, upright, mealName, openMealDraft } = smoke
 
 async function observeSeededWeek(page: Page) {
   await tab(page, 'Fitness')
@@ -14,6 +14,7 @@ async function workout(page: Page, stop: boolean) {
   await button(page, 'View today’s workout').click()
   await upright(page)
   await button(page, 'Begin workout').click()
+  await button(page,'Start main workout').click()
   await upright(page)
   await button(page, 'Pause workout').click()
   await expect(button(page,'Resume workout')).toBeVisible()
@@ -144,6 +145,7 @@ test('history corrections keep the same workout and preserve unknown values and 
   await tab(page, 'Home')
   await button(page, 'View today’s workout').click()
   await button(page, 'Begin workout').click()
+  await button(page,'Start main workout').click()
   await page.getByText('Record exercise details',{exact:true}).click()
   await page.getByLabel('Actual sets').fill('3')
   await page.getByLabel('Actual reps').fill('8')
@@ -288,7 +290,7 @@ test('only contextual workout controls remain, and guide numbering does not coll
   await tab(page,'Home');
   const removed=()=>page.getByRole('button',{name:/^(?:Quick log|View the training week|Open meal journal|Log low readiness|Preview shorter session|Adjust session)$/i});
   await expect(removed()).toHaveCount(0);
-  for(const [width,scale] of [[320,100],[390,100],[320,200]]){
+  for(const [width,scale] of [[320,100],[390,100],[320,200],[390,200]]){
     await page.setViewportSize({width,height:800});
     await page.evaluate(size=>{document.documentElement.style.fontSize=size+'%'},scale);
     await tab(page,'Home');
@@ -326,6 +328,7 @@ test('ordinary exit does not save a workout, while a paused safety stop persists
   await enter(page,'Rowan');
   await button(page,'View today’s workout').click();
   await button(page,'Begin workout').click();
+  await button(page,'Start main workout').click();
   await button(page,'Pause workout').click();
   await expect(button(page,'Resume workout')).toBeVisible();
   await expect(button(page,'Safety stop')).toBeVisible();
@@ -340,6 +343,7 @@ test('ordinary exit does not save a workout, while a paused safety stop persists
   await expect(button(page,'Begin workout')).toBeVisible();
   expect(await workouts()).toEqual([]);
   await button(page,'Begin workout').click();
+  await button(page,'Start main workout').click();
   await button(page,'Pause workout').click();
   await button(page,'Safety stop').click();
   await expect(page.getByText('Stop recorded.',{exact:true})).toBeVisible();
@@ -360,6 +364,7 @@ test('nutrition keeps prior dates on an edited record without duplicating the se
   await tab(page,'Nutrition');
   const date = page.getByLabel('Journal date',{exact:true});
   const meals = () => page.evaluate(() => JSON.parse(localStorage.getItem('eluniva:synthetic:data:v1:rowan')??'{}').meals??[]);
+  await openMealDraft(page);
   await page.getByLabel('Meal name',{exact:true}).fill('Synthetic dated meal');
   await button(page,'Log meal').click();
   await expect(page.getByText('Meal logged.',{exact:true})).toBeVisible();
@@ -370,6 +375,7 @@ test('nutrition keeps prior dates on an edited record without duplicating the se
   await expect(entry.locator('time')).toHaveCount(0);
   await date.fill('2026-12-09');
   await expect(button(page,'Back to demo day')).toHaveCount(0);
+  await page.getByText('Other dates',{exact:true}).click();
   await expect(entry.locator('time')).toHaveAttribute('datetime','2026-12-07');
   await entry.getByRole('button',{name:'Edit',exact:true}).click();
   await page.getByLabel('Portion (optional)',{exact:true}).fill('1 bowl');
@@ -383,6 +389,7 @@ test('changing the journal date pauses active training and cannot move a workout
   await enter(page,'Rowan');
   await button(page,'View today’s workout').click();
   await button(page,'Begin workout').click();
+  await button(page,'Start main workout').click();
   await page.getByText('Record exercise details',{exact:true}).click();
   await page.getByLabel('Actual sets').fill('3');
   const date=page.getByLabel('Journal date',{exact:true});
@@ -428,6 +435,7 @@ test('safety stop from another selected date blocks and records the original wor
   await enter(page,'Rowan');
   await button(page,'View today’s workout').click();
   await button(page,'Begin workout').click();
+  await button(page,'Start main workout').click();
   const date=page.getByLabel('Journal date',{exact:true});
   await date.fill('2026-12-09');
   await expect(page.getByRole('heading',{name:'Workout paused.',exact:true})).toBeVisible();
@@ -477,6 +485,18 @@ test('R03 Training Week opens scheduled, rest and no-plan dates directly',async(
   await expect(date).toHaveValue('2026-12-08');
   await expect(page.getByRole('heading',{name:'Rest and recovery.',exact:true})).toBeVisible();
   await button(page,'Back to week').click();
+  for(const [day,i] of ['Wed','Thu','Fri','Sat','Sun'].map((day,index)=>[day,index+9] as const)){
+    const selected=strip.getByRole('button',{name:new RegExp(day+'.*'+i+'.*Dec.*(?:Planned|Rest)','i')});
+    const label=(await selected.getAttribute('aria-label'))!;
+    await selected.click();
+    await expect(date).toHaveValue('2026-12-'+String(i).padStart(2,'0'));
+    if(/Rest/.test(label)){
+      await expect(page.getByRole('heading',{name:'Rest and recovery.',exact:true})).toBeVisible();
+    }else{
+      await expect(button(page,'Begin workout')).toBeVisible();
+    }
+    await button(page,'Back to week').click();
+  }
   await page.getByLabel('Open calendar picker',{exact:true}).click();
   await page.getByLabel('Choose a calendar date',{exact:true}).fill('2027-01-04');
   await expect(date).toHaveValue('2027-01-04');
@@ -491,12 +511,12 @@ test('diary leads and planned choices never count as actual food',async({page})=
   await enter(page,'Rowan');
   await tab(page,'Nutrition');
   const diary=page.getByRole('region',{name:'Meal journal for the selected day'});
-  await expect(diary.getByText('No meals logged for this day.')).toBeVisible();
+  await expect(page.getByText('No meals logged for this day.')).toBeVisible();
   await page.getByText('Planned meals',{exact:true}).click();
   await button(page,'Chana, rice and cucumber').click();
-  await expect(diary.getByText('No meals logged for this day.')).toBeVisible();
+  await expect(page.getByText('No meals logged for this day.')).toBeVisible();
   expect(await diary.getByRole('article').count()).toBe(0);
-  await diary.getByRole('button',{name:'Add food',exact:true}).click();
+  await openMealDraft(page);
   const name=page.getByLabel('Meal name',{exact:true});
   await expect(name).toBeFocused();
   await expect(name).toHaveValue('');
@@ -507,4 +527,184 @@ test('diary leads and planned choices never count as actual food',async({page})=
   await tab(page,'Nutrition');
   await expect(diary.getByText('Synthetic diary-only meal',{exact:true})).toBeVisible();
   await expect(diary.getByText('Chana, rice and cucumber',{exact:true})).toHaveCount(0);
+});
+
+test('R01 R11 R12 R14 concise Home shows only truthful review and activity',async({page})=>{
+  await page.goto('/');
+  await expect(page.locator('main')).toContainText(/fictional|demo/i);
+  await enter(page,'Rowan');
+  await tab(page,'Home');
+  await expect(page.locator('main h1')).not.toContainText(/demo/i);
+  await expect(button(page,/quick log|manual steps|sync apple/i)).toHaveCount(0);
+  await expect(page.locator('.el-metrics')).toContainText(/unavailable|not logged/i);
+  await expect(page.getByLabel(/journal date/i)).toBeVisible();
+  await tab(page,'More');
+  await expect(page.locator('main')).toContainText(/fictional entries are stored only in this browser/i);
+  await tab(page,'Progress');
+  await expect(page.locator('main')).not.toContainText(/compulsory|catch up|check off|low readiness|you failed/i);
+});
+
+test('R02 reviewed reusable programme resolves versioned workouts and rest across dates and reload',async({page})=>{
+  const activation=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('eluniva:synthetic:programme:v1:rowan')??'null'));
+  const workoutRecords=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('eluniva:synthetic:data:v1:rowan')??'{}').workouts??[]);
+  await page.goto('/');
+  await enter(page,'Rowan');
+  await workout(page,false);
+  const [prior]=await workoutRecords();
+  await tab(page,'Fitness');
+  await button(page,'Activate programme').click();
+  await button(page,'Cancel').click();
+  expect(await activation()).toBeNull();
+  await button(page,'Activate programme').click();
+  await button(page,'Confirm activation').click();
+  const saved=await activation();
+  expect(saved).toMatchObject({programmeId:'studio-foundations',version:1,startDate:'2026-12-14'});
+  await expect(page.locator('main')).toContainText('Studio Foundations');
+  const date=page.getByLabel('Journal date',{exact:true});
+  const choose=async (value:string)=>{
+    await tab(page,'Home');
+    await tab(page,'Fitness');
+    await button(page,'Training calendar').click();
+    await page.getByLabel('Open calendar picker',{exact:true}).click();
+    await page.getByLabel('Choose a calendar date',{exact:true}).fill(value);
+    await expect(date).toHaveValue(value);
+    const open=button(page,'View workout');
+    if(await open.isVisible())await open.click();
+  };
+  await choose('2026-12-14');
+  const first=(await page.locator('main h1').textContent())?.trim();
+  expect(first).toBeTruthy();
+  await expect(button(page,'Begin workout')).toBeVisible();
+  await page.reload();
+  await choose('2026-12-14');
+  await expect(page.locator('main h1')).toHaveText(first!);
+  expect(await activation()).toEqual(saved);
+  await choose('2026-12-15');
+  await expect(page.getByRole('heading',{name:'Rest and recovery.',exact:true})).toBeVisible();
+  await choose('2026-12-21');
+  await expect(page.locator('main h1')).toHaveText(first!);
+  await choose('2026-12-28');
+  await expect(page.getByRole('heading',{name:'No workout planned.',exact:true})).toBeVisible();
+  expect(await workoutRecords()).toEqual([prior]);
+});
+
+test('R04 R05 R06 phase navigation and explicit end retain partial actuals without completion',async({page})=>{
+  const records=(profile:string)=>page.evaluate(key=>JSON.parse(localStorage.getItem('eluniva:synthetic:data:v1:'+key)??'{}').workouts??[],profile);
+  await page.goto('/');
+  for (const [person, mode, outcome] of [['Rowan','exit','skipped'],['Jules','stop','stopped']]) {
+    await enter(page,person);
+    await button(page,'View today’s workout').click();
+    await expect(page.locator('main')).toContainText(/warm.up/i);
+    await expect(page.locator('main')).toContainText(/cooldown/i);
+    await button(page,'Begin workout').click();
+    await button(page,'Start main workout').click();
+    await page.getByText('Record exercise details',{exact:true}).click();
+    await page.getByLabel('Actual sets').fill('2');
+    await page.getByLabel('Actual load (kg)').fill('0');
+    await page.getByRole('navigation',{name:'Main navigation'}).getByRole('button',{name:'Home',exact:true}).click();
+    await expect(page.getByText('Finish or exit this workout before opening another tab.',{exact:true})).toBeVisible();
+    await button(page,'Go to cooldown').click();
+    await expect(page.locator('main')).toContainText(/cooldown/i);
+    await button(page,'Pause workout').click();
+    await expect(button(page,'Resume workout')).toBeVisible();
+    await button(page,'Resume workout').click();
+    if(mode==='exit'){
+      await button(page,'Exit workout').click();
+      await button(page,'Confirm exit').click();
+    }else{
+      await button(page,'Safety stop').click();
+      await expect(page.getByRole('region',{name:'Workout safety',exact:true})).toBeVisible();
+      await expect(button(page,/^(Begin|Resume|Finish) workout$/i)).toHaveCount(0);
+      await expect(button(page,/shorter session|substitute|adjust session/i)).toHaveCount(0);
+    }
+    const rows=await records(person.toLowerCase());
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({date:'2026-12-07',outcome,exercises:[{sets:2,reps:null,loadKg:0}]});
+    await page.reload();
+    await tab(page,'Progress');
+    await expect(page.locator('main')).not.toContainText(/1 completed or modified/i);
+    expect(await records(person.toLowerCase())).toEqual(rows);
+    await signOut(page);
+  }
+});
+
+test('R08 R09 R10 diary preserves legacy slots, drafts recent foods, safely retries and recalculates confirmed totals',async({page})=>{
+  const key='eluniva:synthetic:data:v1:rowan';
+  const entries=()=>page.evaluate(key=>JSON.parse(localStorage.getItem(key)??'{}').meals??[],key);
+  await page.goto('/');
+  await enter(page,'Rowan');
+  const legacy={id:'legacy-unslotted',date:'2026-12-07',name:'Legacy synthetic food',portion:null,calories:null,protein:null,carbs:null,fat:null,fibre:null};
+  await page.evaluate(({key,legacy})=>{
+    const saved=JSON.parse(localStorage.getItem(key)??'{}');
+    localStorage.setItem(key,JSON.stringify({...saved,meals:[legacy]}));
+  },{key,legacy});
+  await page.reload();
+  await tab(page,'Nutrition');
+  const diary=page.getByRole('region',{name:'Meal journal for the selected day'});
+  for(const slot of ['Breakfast','Lunch','Dinner','Snacks']) {
+    await expect(diary.getByRole('region',{name:slot,exact:true})).toBeVisible();
+  }
+  await expect(diary.getByRole('region',{name:'Unassigned',exact:true})).toContainText(legacy.name);
+  await expect(page.getByLabel('Journal date',{exact:true})).toHaveValue('2026-12-07');
+  await openMealDraft(page,'breakfast');
+  await page.getByLabel('Meal name',{exact:true}).fill('Synthetic unsweetened tea');
+  await page.getByLabel('Portion (optional)',{exact:true}).fill('1 cup');
+  await page.getByText('Optional nutrition values',{exact:true}).click();
+  await page.getByLabel('Calories (kcal)',{exact:true}).fill('0');
+  await page.evaluate(key=>{
+    const original=Storage.prototype.setItem;
+    Storage.prototype.setItem=function(k,v) {
+      if(k===key){Storage.prototype.setItem=original;throw new Error('Synthetic one-time browser write failure');}
+      return original.call(this,k,v);
+    };
+  },key);
+  await button(page,'Log meal').click();
+  await expect(page.getByRole('alert')).toContainText('Meal was not saved.');
+  expect(await entries()).toEqual([legacy]);
+  await expect(page.getByLabel('Meal name',{exact:true})).toHaveValue('Synthetic unsweetened tea');
+  await button(page,'Log meal').click();
+  const breakfast=diary.getByRole('region',{name:'Breakfast',exact:true});
+  await expect(breakfast.getByRole('article')).toHaveCount(1);
+  const first=(await entries()).find((m:{id:string})=>m.id!==legacy.id);
+  expect(first).toMatchObject({date:'2026-12-07',mealSlot:'breakfast',calories:0,protein:null});
+  await expect(page.getByRole('heading',{name:'Nutrition totals'}).locator('..')).toContainText(/0 kcal.*Partial.*1 of 2/);
+  await expect(page.getByRole('heading',{name:'Nutrition totals'}).locator('..')).toContainText(/Protein: Not recorded.*0 of 2/i);
+  await page.getByLabel('Journal date',{exact:true}).fill('2026-12-09');
+  const dinner=diary.getByRole('region',{name:'Dinner',exact:true});
+  await button(dinner,'Add food to dinner').click();
+  await button(dinner,first.name).click();
+  expect(await entries()).toHaveLength(2);
+  await expect(page.getByLabel('Meal name',{exact:true})).toBeFocused();
+  const portion=page.getByLabel('Portion (optional)',{exact:true});
+  await expect(portion).toHaveValue('1 cup');
+  await portion.fill('2 cups');
+  await button(page,'Save repeat').click();
+  await expect(page.getByRole('alert')).toContainText(/Confirm the nutrition values/);
+  await page.getByLabel('These nutrition values apply to the edited portion.').check();
+  await button(page,'Save repeat').click();
+  const repeated=dinner.getByRole('article');
+  await expect(repeated).toContainText('2 cups');
+  const repeat=(await entries()).find((m:{date:string})=>m.date==='2026-12-09');
+  expect(repeat).toMatchObject({mealSlot:'dinner',calories:0});
+  expect(repeat.id).not.toBe(first.id);
+  await button(repeated,'Edit').click();
+  await page.getByLabel('Calories (kcal)',{exact:true}).fill('45');
+  await page.getByLabel('Protein (g)',{exact:true}).fill('6.25');
+  await button(page,'Save edit').click();
+  await expect(repeated).toContainText('45 kcal');
+  expect((await entries()).find((m:{date:string})=>m.date==='2026-12-09')).toMatchObject({id:repeat.id,calories:45});
+  await tab(page,'Home');
+  await expect(page.locator('.el-metrics')).toContainText('45');
+  await tab(page,'Progress');
+  await expect(page.locator('main')).toContainText(/6\.25 g/);
+  await tab(page,'Nutrition');
+  await button(repeated,'Delete').click();
+  await button(repeated,'Confirm delete').click();
+  await expect(repeated).toHaveCount(0);
+  await tab(page,'Home');
+  await expect(page.locator('.el-metrics')).not.toContainText('45');
+  await tab(page,'Progress');
+  await expect(page.locator('main')).not.toContainText(/6\.25 g/);
+  await page.reload();
+  expect(await entries()).toEqual([legacy,first]);
 });

@@ -28,6 +28,23 @@ describe('Google Sheets codec',()=>{
     expect(parsed.entries.get('meals:meal-1')?.revision).toBe(1);
   });
 
+  it.each(['breakfast','lunch','dinner','snack'])('retains the optional %s meal category in v1 payloads', mealSlot => {
+    const categorized = {...meal, mealSlot};
+    const parsed = decodeSheets([SHEETS_HEADER,row('op-a',0),row('op-b',1,categorized)],subject);
+    expect(parsed.snapshot.meals).toEqual([categorized]);
+    expect(parsed.snapshot.meals[0].calories).toBe(0);
+    expect(parsed.snapshot.meals[0].protein).toBeNull();
+  });
+
+  it.each([null, '', 'snacks', 'Breakfast', 0])('rejects a malformed meal category: %j', mealSlot => {
+    expect(()=>decodeSheets([SHEETS_HEADER,row('op-a',0,{...meal,mealSlot})],subject)).toThrow(expect.objectContaining(code('schema')));
+  });
+
+  it('does not assign categories to legacy rows', () => {
+    const [legacy] = decodeSheets([SHEETS_HEADER,row('op-a',0)],subject).snapshot.meals;
+    expect(legacy).not.toHaveProperty('mealSlot');
+  });
+
   it('fails closed on bad header, account mismatch, formula cells, impossible dates and replay forks',()=>{
     expect(()=>decodeSheets([['not the schema']],subject)).toThrow(expect.objectContaining(code('schema')));
     expect(()=>decodeSheets([SHEETS_HEADER,row('op-a',0,meal,'other')],subject)).toThrow(expect.objectContaining(code('schema')));
@@ -106,9 +123,12 @@ describe('Google Sheets transport contract',()=>{
     const store=makeGoogleSheetsStore({getContext:()=>ctx,fetch:transport,writeEnabled:true});
     await expect(store.save(subject,'meals',meal)).rejects.toMatchObject(code('conflict'));
     await store.read(subject);
-    await store.save(subject,'meals',meal);
-    await store.save(subject,'meals',meal);
-    await store.save(subject,'meals',{...meal,portion:'Small'}); 
+    const categorized = {...meal,mealSlot:'snack' as const};
+    await store.save(subject,'meals',categorized);
+    await store.save(subject,'meals',categorized);
+    const edited = {...categorized,portion:'Small'};
+    await store.save(subject,'meals',edited);
+    expect((await store.exportSnapshot(subject)).records.meals).toEqual([edited]);
     await store.remove(subject,'meals',meal.id);
     expect(posts.map(p=>[p[5],p[6]])).toEqual([[0,'save'],[1,'save'],[2,'delete']]);
     expect(new Set(posts.map(p=>p[1])).size).toBe(3);

@@ -2,8 +2,12 @@ import {openGoogleRepository} from './googleRepository';
 import {createClient} from '@supabase/supabase-js';
 import {demoDays,empty,DEMO_ACCOUNTS,type Account,type Day,type WorkoutLog,type MealLog,type StepLog,type CustomWorkout,type ScheduledWorkout,type Snapshot} from '../domain/models';
 import type {RecordStore, SessionAccess} from '../domain/ports';
+import {datedProgramme,readProgrammeActivation,syntheticActivation,withProgrammeDays,type ProgrammeActivation} from '../domain/programmes';
 type Entity = WorkoutLog | MealLog | StepLog | CustomWorkout;
+export type RepositorySnapshot = Snapshot & {programme?: ProgrammeActivation};
 export interface Repository extends RecordStore, SessionAccess {
+ read(account:string):Promise<RepositorySnapshot>;
+ activateProgramme?:(account:string)=>Promise<RepositorySnapshot>;
  mode:'local'|'supabase'|'sheets';
  readOnly?:boolean;
  prepareSheets?:()=>Promise<void>;
@@ -13,12 +17,22 @@ export interface Repository extends RecordStore, SessionAccess {
  signIn(emailOrId:string,password:string):Promise<Account>;
 }
 const sessionKey='eluniva:synthetic:active:v1';
+const programmeKey=(id:string)=>'eluniva:synthetic:programme:v1:'+id;
 const dataKey=(id:string)=>'eluniva:synthetic:data:v1:'+id;
 const replace=(rows:Entity[],row:Entity)=>rows.some(r=>r.id===row.id)?rows.map(r=>r.id===row.id?row:r):[...rows,row];
 export function makeLocal(storage:Pick<Storage,'getItem'|'setItem'|'removeItem'>):Repository {
  const signed=()=>DEMO_ACCOUNTS.find(a=>a.id===storage.getItem(sessionKey))??null;
  const owned=(id:string)=>{if(signed()?.id!==id)throw new Error('Session changed');};
- const get=(id:string):Snapshot=>{owned(id);const raw=storage.getItem(dataKey(id));return {...empty,days:demoDays(id),...(raw?JSON.parse(raw):{})};};
+ const getBase=(id:string):Snapshot=>{owned(id);const raw=storage.getItem(dataKey(id));return {...empty,days:demoDays(id),...(raw?JSON.parse(raw):{})};};
+ const get=(id:string):RepositorySnapshot=>{
+  const base=getBase(id);
+  const raw=storage.getItem(programmeKey(id));
+  if(raw===null)return base;
+  // Keep a malformed activation isolated from existing journal records.
+  let programme:ProgrammeActivation;
+  try{programme=readProgrammeActivation(JSON.parse(raw));}catch{return base;}
+  return {...base,days:withProgrammeDays(base.days,programme),programme};
+ };
  return {
   mode:'local',
   account:async()=>signed(),
@@ -26,8 +40,17 @@ export function makeLocal(storage:Pick<Storage,'getItem'|'setItem'|'removeItem'>
   signOut:async()=>{storage.removeItem(sessionKey);},
   onSessionChange(listener){const cb=(e:StorageEvent)=>{if(e.key===sessionKey)listener(signed());};window.addEventListener('storage',cb);return ()=>window.removeEventListener('storage',cb);},
   read:async id=>get(id),
-  save:async(id,kind,row)=>{const before=get(id);if(kind==='scheduled'){const r=row as ScheduledWorkout;if(r.date<='2026-12-07'||!before.days.some(d=>d.date===r.date)||before.workouts.some(w=>w.date===r.date)||before.scheduled.some(w=>w.date===r.date&&w.id!==r.id))throw new Error('Date no longer eligible');}storage.setItem(dataKey(id),JSON.stringify({...before,[kind]:replace(before[kind],row)}));},
-  remove:async(id,kind,row)=>{const before=get(id);storage.setItem(dataKey(id),JSON.stringify({...before,[kind]:before[kind].filter(r=>r.id!==row)}));},
+  activateProgramme:async id=>{
+   const before=get(id);
+   if(before.programme)return before;
+   if(storage.getItem(programmeKey(id))!==null)throw new Error('Existing programme could not be verified');
+   const occupied=new Set([...before.days,...before.workouts,...before.scheduled].map(row=>row.date));
+   if(datedProgramme(syntheticActivation).some(day=>occupied.has(day.date)))throw new Error('Programme dates already have workout records');
+   storage.setItem(programmeKey(id),JSON.stringify(syntheticActivation));
+   return get(id);
+  },
+  save:async(id,kind,row)=>{const before=getBase(id);if(kind==='scheduled'){const r=row as ScheduledWorkout;if(r.date<='2026-12-07'||!get(id).days.some(d=>d.date===r.date)||before.workouts.some(w=>w.date===r.date)||before.scheduled.some(w=>w.date===r.date&&w.id!==r.id))throw new Error('Date no longer eligible');}storage.setItem(dataKey(id),JSON.stringify({...before,[kind]:replace(before[kind],row)}));},
+  remove:async(id,kind,row)=>{const before=getBase(id);storage.setItem(dataKey(id),JSON.stringify({...before,[kind]:before[kind].filter(r=>r.id!==row)}));},
  };
 }
 type BackendRow=Record<string,unknown>;
@@ -63,7 +86,7 @@ function makeSupabase(url:string,key:string):Repository {
    let fields:BackendRow;
    switch(kind){
    case 'workouts':{const r=row as WorkoutLog;fields={local_date:r.date,workout_name:r.name,outcome:r.outcome,load_kg:r.loadKg,exercises:r.exercises??[]};break;}
-   case 'meals':{const r=row as MealLog;fields={local_date:r.date,meal_name:r.name,portion:r.portion,calories:r.calories,protein_g:r.protein,carbs_g:r.carbs,fat_g:r.fat,fibre_g:r.fibre};break;}
+   case 'meals':{const r=row as MealLog;if(r.mealSlot!==undefined)throw new Error('Meal categories are not supported in the local Supabase adapter.');fields={local_date:r.date,meal_name:r.name,portion:r.portion,calories:r.calories,protein_g:r.protein,carbs_g:r.carbs,fat_g:r.fat,fibre_g:r.fibre};break;}
    case 'steps':{const r=row as StepLog;fields={local_date:r.date,steps:r.steps};break;}
    case 'scheduled':{const r=row as ScheduledWorkout;const {error}=await client.from(table.scheduled).upsert({owner_id:id,id:r.id,template_id:r.templateId,local_date:r.date,name:r.name,exercises:r.exercises},{onConflict:'id',ignoreDuplicates:true});if(error)throw error;return;}
    case 'custom':{const r=row as CustomWorkout;fields={name:r.name,exercises:r.exercises};break;}

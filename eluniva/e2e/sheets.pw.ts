@@ -202,6 +202,10 @@ test('disconnect and sign in with a different synthetic Google account',async({p
 
 const goNutrition=(page:Page)=>page.getByRole('navigation').getByRole('button',{name:'Nutrition',exact:true}).click();
 const act=(page:Page,name:string)=>page.getByRole('button',{name,exact:true});
+async function openMealDraft(page: Page) {
+ await act(page,'Add food to lunch').click();
+ await act(page,'Enter food manually').click();
+}
 test('@writes saves, edits and deletes across reconnects, without duplicating an ambiguous append',async({page,context})=>{
  const mock=await setup(context,{writes:true,loseFirstAppendResponse:true});
  await page.goto('/');
@@ -210,16 +214,19 @@ test('@writes saves, edits and deletes across reconnects, without duplicating an
  await expect(page.getByRole('navigation',{name:'Main navigation'})).toBeVisible();
  await expect(page.getByRole('button',{name:'Quick log',exact:true})).toHaveCount(0);
  await goNutrition(page);
+ await openMealDraft(page);
  await page.getByLabel('Meal name',{exact:true}).fill('Fictional lentil bowl');
  await act(page,'Log meal').click();
  const entry=page.locator('article').filter({hasText:'Fictional lentil bowl'});
  await expect(entry).toHaveCount(1);
  expect(mock.appendRows).toHaveLength(1);
+ expect(JSON.parse(mock.appendRows[0][8])).toMatchObject({mealSlot:'lunch',name:'Fictional lentil bowl'});
  await page.reload();
  await connect(page).click();
  await expect(page.getByRole('navigation',{name:'Main navigation'})).toBeVisible();
  await goNutrition(page);
  await expect(entry).toHaveCount(1);
+ await expect(page.getByRole('region',{name:'Lunch',exact:true}).getByText('Fictional lentil bowl',{exact:true})).toBeVisible();
  await entry.getByRole('button',{name:'Edit',exact:true}).click();
  await page.getByLabel('Portion (optional)',{exact:true}).fill('2 test scoops');
  await act(page,'Save edit').click();
@@ -253,9 +260,11 @@ test('@writes a stale second tab disconnects rather than appending a competing w
  await connect(other).click();
  await expect(other.getByRole('navigation',{name:'Main navigation'})).toBeVisible();
  await goNutrition(other);
+ await openMealDraft(page);
  await page.getByLabel('Meal name',{exact:true}).fill('First fictional entry');
  await act(page,'Log meal').click();
  await expect(page.getByText('First fictional entry',{exact:true})).toBeVisible();
+ await openMealDraft(other);
  await other.getByLabel('Meal name',{exact:true}).fill('Stale fictional entry');
  await act(other,'Log meal').click();
  await expect(connect(other)).toBeVisible();
@@ -298,6 +307,7 @@ test('@writes blocks saving when a previously private workbook is shared',async(
  await create(page).click();
  await expect(page.getByRole('navigation',{name:'Main navigation'})).toBeVisible();
  await goNutrition(page);
+ await openMealDraft(page);
  await page.getByLabel('Meal name',{exact:true}).fill('Unsaved fictional lunch');
  permissions.shared=true;
  const beforeSave=mock.external.length;

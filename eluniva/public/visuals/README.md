@@ -9,3 +9,5 @@ Original generated editorial still lifes with no supplied reference assets and n
 The Atelier landing uses `fitness-atelier-portrait`, a separate 2:3 hero with an editorial arch-safe crop. Weekly Workout uses the 3:2 still lifes. The portrait is fictional and not an instructional photograph.
 
 The Home image is carried forward from ELU-11. DES-009 uses unmodified Google Fonts web distributions of Lora v37 (400–500) and DM Sans v17 (400–600). Upright Latin and Latin Extended WOFF2 assets are served locally, with the respective SIL Open Font License 1.1 notices in `fonts/`. No italic assets or external font requests are used. Use `import.meta.env.BASE_URL` for public asset URLs in React.
+
+- `images/food-planned.webp`: original AI-generated editorial dal-and-rice still life commissioned for Eluniva, optimized to a 320px static WebP. Decorative meal inspiration only; not a record of consumption, portion size or nutrition. No third-party photo or remote request.
