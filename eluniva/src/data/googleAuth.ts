@@ -1,6 +1,7 @@
 import type {Account} from '../domain/models';
 import {SHEETS_MAX_EVENTS} from './sheetsCodec';
 export const TEST_WORKBOOK_TITLE='Eluniva Synthetic QA';
+export const WRITE_WORKBOOK_TITLE='Eluniva Synthetic Write QA';
 export const DRIVE_FILE_SCOPE='https://www.googleapis.com/auth/drive.file';
 export const GIS_URL='https://accounts.google.com/gsi/client';
 const API_DRIVE='https://www.googleapis.com/drive/v3/files/';
@@ -18,10 +19,10 @@ const scopeIsExact=(scope='')=>{
  return list.has(DRIVE_FILE_SCOPE)&&list.has('openid')&&[...list].every(s=>s===DRIVE_FILE_SCOPE||s==='openid');
 };
 export const safeId=(value:unknown):value is string=>typeof value==='string'&&/^[A-Za-z0-9_-]{10,160}$/.test(value);
-export function ownerOnly(file:unknown,id:string) {
+export function ownerOnly(file:unknown,id:string,title=TEST_WORKBOOK_TITLE) {
  if(typeof file!=='object'||!file)return false;
  const row=file as Record<string,unknown>;
- if(row.id!==id||row.name!==TEST_WORKBOOK_TITLE||row.mimeType!=='application/vnd.google-apps.spreadsheet'||row.trashed!==false||row.ownedByMe!==true||row.isAppAuthorized!==true||!Array.isArray(row.permissions)||row.permissions.length!==1)return false;
+ if(row.id!==id||row.name!==title||row.mimeType!=='application/vnd.google-apps.spreadsheet'||row.trashed!==false||row.ownedByMe!==true||row.isAppAuthorized!==true||!Array.isArray(row.permissions)||row.permissions.length!==1)return false;
  const p=row.permissions[0];
  return p?.type==='user'&&p.role==='owner'&&p.deleted!==true;
 }
@@ -77,14 +78,14 @@ export async function authorizeGoogle(clientId:string,controller:AbortController
  if(!safeId(sub)||controller.signal.aborted)throw new Error('Google account could not be verified.');
  return {...grant,account:{id:sub,name:'Google test account'}};
 }
-export async function verifyCreatedSheet(session:GrantSession,id:string):Promise<void>{
+export async function verifyCreatedSheet(session:GrantSession,id:string,title=TEST_WORKBOOK_TITLE):Promise<void>{
  if(!safeId(id))throw new Error('Invalid test workbook identity.');
  const f='id,name,mimeType,trashed,ownedByMe,isAppAuthorized,permissions(type,role,deleted)';
  const file=await json(API_DRIVE+encodeURIComponent(id)+'?fields='+encodeURIComponent(f),session);
- if(!ownerOnly(file,id))throw new Error('This workbook is not a verified owner-only Eluniva test spreadsheet.');
+ if(!ownerOnly(file,id,title))throw new Error('This workbook is not a verified owner-only Eluniva test spreadsheet.');
 }
-export async function createTestSheet(session:GrantSession,rows:(string|number)[][]):Promise<string>{
- const payload={properties:{title:TEST_WORKBOOK_TITLE,locale:'en_US',timeZone:'Etc/UTC'},sheets:[{
+export async function createTestSheet(session:GrantSession,rows:(string|number)[][],title=TEST_WORKBOOK_TITLE):Promise<string>{
+ const payload={properties:{title,locale:'en_US',timeZone:'Etc/UTC'},sheets:[{
   properties:{title:'Eluniva_v1',gridProperties:{rowCount:SHEETS_MAX_EVENTS+2,columnCount:Math.max(12,rows[0]?.length??0),frozenRowCount:1}},
   data:[{startRow:0,startColumn:0,rowData:rows.map(row=>({values:row.map(cell=>({userEnteredValue:typeof cell==='number'?{numberValue:cell}:{stringValue:cell}}))}))}]}]};
  const body=await json(API_SHEETS+'?fields=spreadsheetId',session,payload);

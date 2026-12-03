@@ -8,10 +8,12 @@ const scope = 'https://www.googleapis.com/auth/drive.file'
 const subject = 'synthetic-owner-111'
 const header = ['schema_version','operation_id','subject','kind','entity_id','base_version','action','timestamp','payload']
 
-type Options={oauth?:'allow'|'deny';sheetStatus?:200|401|403;shared?:boolean}
+type Options={oauth?:'allow'|'deny';sheetStatus?:200|401|403;shared?:boolean;writes?:boolean;loseFirstAppendResponse?:boolean;loseCreateResponse?:boolean;expiresIn?:number}
 async function setup(context:BrowserContext,options:Options={}) {
   const external: {url:URL,auth:string|undefined,method:string}[]=[]
   const unexpected:string[]=[]
+  const appendRows:unknown[][]=[]
+  const workbookTitle=options.writes?'Eluniva Synthetic Write QA':title;
   const fakeSdk=`
   (() => {
     const opt=${JSON.stringify(options)}, token=${JSON.stringify(token)}, picked=${JSON.stringify(picked)}, title=${JSON.stringify(title)};
@@ -21,7 +23,7 @@ async function setup(context:BrowserContext,options:Options={}) {
         window.__fixtureOAuthScope=config.scope;
         window.__fixtureIncludesGrantedScopes=config.include_granted_scopes;
         return {requestAccessToken(){
-          queueMicrotask(()=>opt.oauth==='deny' ? config.callback({error:'access_denied'}) : config.callback({access_token:window.__sheetsSecondAuthorization?${JSON.stringify(tokenTwo)}:token,token_type:'Bearer',expires_in:3600,scope:config.scope}))
+          queueMicrotask(()=>opt.oauth==='deny' ? config.callback({error:'access_denied'}) : config.callback({access_token:window.__sheetsSecondAuthorization?${JSON.stringify(tokenTwo)}:token,token_type:'Bearer',expires_in:opt.expiresIn??3600,scope:config.scope}))
         }}
       },
       hasGrantedAllScopes:()=>true,
@@ -45,24 +47,31 @@ async function setup(context:BrowserContext,options:Options={}) {
     const second=auth==='Bearer '+tokenTwo;
     const currentFile=second?otherFile:picked;
     if(url.hostname==='sheets.googleapis.com'&&url.pathname==='/v4/spreadsheets'&&req.method()==='POST'){
-      return json({spreadsheetId:currentFile,properties:{title},sheets:[{properties:{title:'Eluniva_v1'}}]});
+      if(options.loseCreateResponse)return route.abort();
+      expect(req.postDataJSON().properties.title).toBe(workbookTitle);
+      return json({spreadsheetId:currentFile,properties:{title:workbookTitle},sheets:[{properties:{title:'Eluniva_v1'}}]});
     }
     if(url.pathname.includes('userinfo')&&url.hostname.endsWith('.googleapis.com'))return json({sub:second?'synthetic-owner-222':subject,email:'synthetic@example.invalid',id:second?'synthetic-owner-222':subject});
     if(url.hostname.endsWith('.googleapis.com')&&url.pathname.includes('/drive/')&&url.pathname.includes('/files/'+currentFile)){
       if(url.pathname.includes('/permissions'))return json({permissions:options.shared?[{id:'any',type:'anyone',role:'reader'}]:[{id:'owner',type:'user',emailAddress:'synthetic@example.invalid',role:'owner'}]});
-      return json({id:currentFile,name:title,mimeType:'application/vnd.google-apps.spreadsheet',ownedByMe:true,isAppAuthorized:true,owners:[{me:true,emailAddress:'synthetic@example.invalid'}],permissions:options.shared?[{role:'reader',type:'anyone'}]:[{type:'user',role:'owner'}],shared:!!options.shared,capabilities:{canEdit:true},trashed:false});
+      return json({id:currentFile,name:workbookTitle,mimeType:'application/vnd.google-apps.spreadsheet',ownedByMe:true,isAppAuthorized:true,owners:[{me:true,emailAddress:'synthetic@example.invalid'}],permissions:options.shared?[{role:'reader',type:'anyone'}]:[{type:'user',role:'owner'}],shared:!!options.shared,capabilities:{canEdit:true},trashed:false});
     }
     if(url.hostname==='sheets.googleapis.com'&&url.pathname.startsWith('/v4/spreadsheets/'+currentFile+'/values/')){
-      if(req.method()==='PUT'||req.method()==='POST')return json({spreadsheetId:currentFile,updatedCells:9,updatedRange:"'Eluniva_v1'!A1:I1"});
+      if(req.method()==='PUT'||req.method()==='POST'){
+        if(!options.writes||req.method()!=='POST'||url.searchParams.get('valueInputOption')!=='RAW')return json({error:'unexpected mutation'},400);
+        appendRows.push(...req.postDataJSON().values);
+        if(options.loseFirstAppendResponse&&appendRows.length===1)return route.abort();
+        return json({spreadsheetId:currentFile,updatedCells:9,updatedRange:"'Eluniva_v1'!A1:I1"});
+      }
       if(options.sheetStatus&&options.sheetStatus!==200)return json({error:{status:options.sheetStatus===401?'UNAUTHENTICATED':'PERMISSION_DENIED'}},options.sheetStatus);
       const day='2026-12-07', owner=second?'synthetic-owner-222':subject;
       const sampleMeal=second?'Synthetic second account lunch':'Synthetic first account lunch';
-      return json({range:"'Eluniva_v1'!A1:I2",values:[header,[1,'fixture-day-2026-12-07',owner,'days',day,0,'save','2026-12-03T00:00:00.000Z',JSON.stringify({date:day,workout:'Lower body strength',meal:sampleMeal})]]});
+      return json({range:"'Eluniva_v1'!A1:I2",values:[header,[1,'fixture-day-2026-12-07',owner,'days',day,0,'save','2026-12-03T00:00:00.000Z',JSON.stringify({date:day,workout:'Lower body strength',meal:sampleMeal})],...appendRows.filter(row=>row[2]===owner)]});
     }
     unexpected.push(url.origin+url.pathname);
     return route.abort();
   });
-  return {external,unexpected};
+  return {external,unexpected,appendRows};
 }
 
 function connect(page:Page){return page.getByRole('button',{name:'Connect Google',exact:true});}
@@ -189,4 +198,93 @@ test('disconnect and sign in with a different synthetic Google account',async({p
   expect(accesses.every(r=>r.url.pathname.includes(otherFile)&&r.auth==='Bearer '+tokenTwo)).toBeTruthy();
   await tokenIsAbsent(page);
   expect(mock.unexpected).toEqual([]);
+});
+
+const goNutrition=(page:Page)=>page.getByRole('navigation').getByRole('button',{name:'Nutrition',exact:true}).click();
+const act=(page:Page,name:string)=>page.getByRole('button',{name,exact:true});
+test('@writes saves, edits and deletes across reconnects, without duplicating an ambiguous append',async({page,context})=>{
+ const mock=await setup(context,{writes:true,loseFirstAppendResponse:true});
+ await page.goto('/');
+ await connect(page).click();
+ await create(page).click();
+ await expect(page.getByRole('button',{name:'Quick log',exact:true})).toBeVisible();
+ await goNutrition(page);
+ await page.getByLabel(/^Meal for/).fill('Fictional lentil bowl');
+ await act(page,'Log meal').click();
+ const entry=page.locator('article').filter({hasText:'Fictional lentil bowl'});
+ await expect(entry).toHaveCount(1);
+ expect(mock.appendRows).toHaveLength(1);
+ await page.reload();
+ await connect(page).click();
+ await expect(page.getByRole('navigation',{name:'Main navigation'})).toBeVisible();
+ await goNutrition(page);
+ await expect(entry).toHaveCount(1);
+ await entry.getByRole('button',{name:'Edit',exact:true}).click();
+ await page.getByLabel('Portion (optional)',{exact:true}).fill('2 test scoops');
+ await act(page,'Save edit').click();
+ await expect(entry).toContainText('2 test scoops');
+ await entry.getByRole('button',{name:'Delete',exact:true}).click();
+ await entry.getByRole('button',{name:'Confirm delete',exact:true}).click();
+ await expect(entry).toHaveCount(0);
+ await page.reload();
+ await connect(page).click();
+ await expect(page.getByRole('navigation',{name:'Main navigation'})).toBeVisible();
+ await goNutrition(page);
+ await expect(entry).toHaveCount(0);
+ expect(mock.appendRows.map(row=>[row[4],row[5],row[6]])).toEqual([
+   [mock.appendRows[0][4],0,'save'],[mock.appendRows[0][4],1,'save'],[mock.appendRows[0][4],2,'delete']
+ ]);
+ expect(new Set(mock.appendRows.map(row=>row[1])).size).toBe(3);
+ expect(mock.external.filter(r=>r.url.pathname==='/v4/spreadsheets'&&r.method==='POST')).toHaveLength(1);
+ await tokenIsAbsent(page);
+ expect(mock.unexpected).toEqual([]);
+});
+
+test('@writes a stale second tab disconnects rather than appending a competing write',async({page,context})=>{
+ const mock=await setup(context,{writes:true});
+ await page.goto('/');
+ await connect(page).click();
+ await create(page).click();
+ await expect(page.getByRole('navigation',{name:'Main navigation'})).toBeVisible();
+ await goNutrition(page);
+ const other=await context.newPage();
+ await other.goto('/');
+ await connect(other).click();
+ await expect(other.getByRole('navigation',{name:'Main navigation'})).toBeVisible();
+ await goNutrition(other);
+ await page.getByLabel(/^Meal for/).fill('First fictional entry');
+ await act(page,'Log meal').click();
+ await expect(page.getByText('First fictional entry',{exact:true})).toBeVisible();
+ await other.getByLabel(/^Meal for/).fill('Stale fictional entry');
+ await act(other,'Log meal').click();
+ await expect(connect(other)).toBeVisible();
+ expect(mock.appendRows).toHaveLength(1);
+ await tokenIsAbsent(other);
+});
+
+test('@writes uncertain workbook creation survives a reload without sending a second create',async({page,context})=>{
+ const mock=await setup(context,{writes:true,loseCreateResponse:true});
+ await page.goto('/');
+ await connect(page).click();
+ await create(page).click();
+ await expect(page.getByRole('alert')).toContainText('before creating another sheet');
+ await page.reload();
+ await connect(page).click();
+ await create(page).click();
+ await expect(page.getByRole('alert')).toContainText('before creating another sheet');
+ expect(mock.external.filter(r=>r.url.pathname==='/v4/spreadsheets'&&r.method==='POST')).toHaveLength(1);
+});
+
+test('@writes an expired grant clears records and never accepts a subsequent mutation',async({page,context})=>{
+ const mock=await setup(context,{writes:true,expiresIn:30});
+ await page.clock.install();
+ await page.goto('/');
+ await connect(page).click();
+ await create(page).click();
+ await expect(page.getByRole('navigation',{name:'Main navigation'})).toBeVisible();
+ await page.clock.fastForward(16000);
+ await expect(connect(page)).toBeVisible();
+ await expect(page.getByRole('navigation',{name:'Main navigation'})).toHaveCount(0);
+ expect(mock.appendRows).toHaveLength(0);
+ await tokenIsAbsent(page);
 });

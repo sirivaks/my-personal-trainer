@@ -1,13 +1,19 @@
 import type {Repository} from './repository';
-import {authorizeGoogle,createTestSheet,preloadGoogle,verifyCreatedSheet,SheetsAccessError,safeId,type GrantSession} from './googleAuth';
+import {authorizeGoogle,createTestSheet,preloadGoogle,TEST_WORKBOOK_TITLE,WRITE_WORKBOOK_TITLE,verifyCreatedSheet,SheetsAccessError,safeId,type GrantSession} from './googleAuth';
 import {makeGoogleSheetsStore,sheetsFixtureRows,type SheetsContext} from './googleSheets';
 import type {Account} from '../domain/models';
-const prefix='eluniva:owned-synthetic-workbook:v1:';
-export function openGoogleRepository(clientId:string):Repository{
+export function openGoogleRepository(clientId:string,requestWrites=false):Repository{
+ // Production is not enabled by this flag. A supporting secure browser also has to
+ // serialize mutations from overlapping tabs before any Google write can occur.
+ const locks=globalThis.isSecureContext ? navigator.locks : undefined;
+ const writeEnabled=requestWrites&&!!locks;
+ const title=writeEnabled?WRITE_WORKBOOK_TITLE:TEST_WORKBOOK_TITLE;
+ const prefix=writeEnabled?'eluniva:owned-synthetic-write-workbook:v1:':'eluniva:owned-synthetic-workbook:v1:';
+ const creationMarker=(id:string)=>prefix+'create-pending:'+id;
  const listeners=new Set<(a:Account|null)=>void>();
  let pending:AbortController|undefined, session:GrantSession|undefined, context:SheetsContext|null=null;
  let timer:number|undefined, creationState:'ready'|'working'|'uncertain'='ready';
- const store=makeGoogleSheetsStore({getContext:()=>context,writeEnabled:false});
+ const store=makeGoogleSheetsStore({getContext:()=>context,writeEnabled});
  const emit=(a:Account|null)=>listeners.forEach(fn=>fn(a));
  function disconnect(){
   pending?.abort();pending=undefined;session=undefined;context=null;
@@ -17,7 +23,7 @@ export function openGoogleRepository(clientId:string):Repository{
   const value=localStorage.getItem(prefix+id);return safeId(value)?value:null;
  };
  async function activate(grant:GrantSession,id:string):Promise<Account>{
-  await verifyCreatedSheet(grant,id);
+  await verifyCreatedSheet(grant,id,title);
   if(grant.controller.signal.aborted||pending!==grant.controller)throw new Error('Google session changed.');
   const selected={accessToken:grant.accessToken,subject:grant.account.id,sheetId:id,expiresAt:grant.expiresAt,signal:grant.controller.signal};
   context=selected;
@@ -30,7 +36,7 @@ export function openGoogleRepository(clientId:string):Repository{
   const s=session,selected=context;
   try{
    if(!s||selected?.subject!==account||!s.sheetId)throw new Error('Google session changed.');
-   await verifyCreatedSheet(s,s.sheetId);
+   await verifyCreatedSheet(s,s.sheetId,title);
    if(s!==session||s.controller.signal.aborted)throw new Error('Google session changed.');
    const data=await run();
    if(s!==session||selected!==context||s.controller.signal.aborted)throw new Error('Google session changed.');
@@ -41,8 +47,17 @@ export function openGoogleRepository(clientId:string):Repository{
    throw e;
   }
  }
+ function lockedWrite<T>(account:string,run:()=>Promise<T>):Promise<T>{
+  if(!writeEnabled||!locks)throw new Error('This Google Sheets connection is read-only.');
+  const active=session,selected=context;
+  if(!active||!selected||selected.subject!==account||active.sheetId!==selected.sheetId)throw new Error('Google session changed.');
+  return locks.request(prefix+selected.sheetId,{signal:active.controller.signal},()=>{
+   if(active!==session||selected!==context)throw new Error('Google session changed.');
+   return access(account,run);
+  });
+ }
  return {
-  mode:'sheets', readOnly:true,
+  mode:'sheets', readOnly:!writeEnabled,
   prepareSheets:()=>preloadGoogle(),
   account:async()=>context&&session?session.account:null,
   authorizeSheets:async()=>{
@@ -62,7 +77,29 @@ export function openGoogleRepository(clientId:string):Repository{
    if(!grant||context||creationState!=='ready')throw new Error('No workbook is ready to create. Check Google Drive before reconnecting.');
    creationState='working';
    try{
-    const id=await createTestSheet(grant,sheetsFixtureRows(grant.account.id));
+    const create=async()=>{
+     if(grant!==session||grant.controller.signal.aborted)throw new Error('Google session changed.');
+     const previous=remembered(grant.account.id);
+     if(previous)return previous;
+     if(writeEnabled){
+      const marker=creationMarker(grant.account.id);
+      if(localStorage.getItem(marker))throw new Error('Earlier workbook creation could not be confirmed. Check Google Drive before creating another sheet.');
+      // Persist a non-sensitive marker before the request so a dropped response or
+      // reload does not silently create another file.
+      localStorage.setItem(marker,'pending');
+      try{
+       const id=await createTestSheet(grant,sheetsFixtureRows(grant.account.id),title);
+       localStorage.setItem(prefix+grant.account.id,id);
+       localStorage.removeItem(marker);
+       return id;
+      }catch(e){
+       if(e instanceof SheetsAccessError&&(e.status===401||e.status===403))localStorage.removeItem(marker);
+       throw e;
+      }
+     }
+     return createTestSheet(grant,sheetsFixtureRows(grant.account.id),title);
+    };
+    const id=writeEnabled&&locks?await locks.request(prefix+'create:'+grant.account.id,{signal:grant.controller.signal},create):await create();
     if(grant!==session||grant.controller.signal.aborted)throw new Error('Google session changed.');
     // Record only the confirmed synthetic workbook ID. After readback failure, retry re-opening rather than creating duplicates.
     localStorage.setItem(prefix+grant.account.id,id);
@@ -74,7 +111,7 @@ export function openGoogleRepository(clientId:string):Repository{
   onSessionChange(listener){listeners.add(listener);return ()=>listeners.delete(listener);},
   read:account=>access(account,()=>store.read(account)),
   exportRecords:account=>access(account,()=>store.exportSnapshot(account)),
-  save:async()=>{throw new Error('This Google Sheets connection is read-only.');},
-  remove:async()=>{throw new Error('This Google Sheets connection is read-only.');}
+  save:async(account,kind,row)=>lockedWrite(account,()=>store.save(account,kind,row)),
+  remove:async(account,kind,id)=>lockedWrite(account,()=>store.remove(account,kind,id))
  };
 }

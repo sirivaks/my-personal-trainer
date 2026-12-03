@@ -91,7 +91,7 @@ export function makeGoogleSheetsStore(options: Options): GoogleSheetsStore {
     let response: Response;
     try {
       response = await transport(url, {
-        method, redirect:'error', credentials:'omit', cache:'no-store', signal:context.signal,
+        method, redirect:'error', credentials:'omit', cache:'no-store', signal:AbortSignal.any([context.signal,AbortSignal.timeout(15000)]),
         headers:{ Authorization:'Bearer '+context.accessToken, ...(method==='POST'?{'Content-Type':'application/json'}:{}) },
         ...(body === undefined ? {} : {body:JSON.stringify(body)}),
       });
@@ -177,8 +177,8 @@ export function makeGoogleSheetsStore(options: Options): GoogleSheetsStore {
     const latest = await fetchLedger(context);
     const key = entryKey(kind,id);
     const prior = latest.entries.get(key);
-    if (sameSheetsRow(prior?.row ?? null,row)) { tracked = {context,ledger:latest}; return; }
     if (!ledgerUnchanged(baseline,latest)) { clearTracked(context); throw new SheetsError('conflict'); }
+    if (sameSheetsRow(prior?.row ?? null,row)) { tracked = {context,ledger:latest}; return; }
     assertChange(kind,row,prior?.row,latest.snapshot);
     if (latest.events.size >= SHEETS_MAX_EVENTS) throw new SheetsError('schema');
     const base = prior?.revision ?? 0;
@@ -221,7 +221,7 @@ export function makeGoogleSheetsStore(options: Options): GoogleSheetsStore {
   return {
     writeEnabled,
     read,
-    exportSnapshot:async subject => ({schemaVersion:1, exportedAt:new Date().toISOString(), records:await read(subject)}),
+    exportSnapshot:async subject => ({schemaVersion:1, exportedAt:new Date().toISOString(), records:snapshotCopy((await fetchLedger(current(subject))).snapshot)}),
     save:async (subject,kind,row) => {
       if (!writeEnabled) throw new SheetsError('read-only');
       const clean = cleanSheetsRow(kind,row);

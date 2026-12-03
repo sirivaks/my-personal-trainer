@@ -89,7 +89,7 @@ export function openRepository():Repository {
  if(mode==='google-sheets'){
   const id=import.meta.env.VITE_GOOGLE_CLIENT_ID?.trim();
   if(!id||!id.endsWith('.apps.googleusercontent.com'))throw new Error('Set a Google Web OAuth client ID for the synthetic Sheets mode.');
-  return openGoogleRepository(id);
+  return openGoogleRepository(id,import.meta.env.VITE_ELUNIVA_SYNTHETIC_WRITES==='true');
  }
  if(mode&&mode!=='supabase'&&mode!=='local')throw new Error('Unknown backend selection.');
  if(mode==='local')return makeLocal(window.localStorage);
