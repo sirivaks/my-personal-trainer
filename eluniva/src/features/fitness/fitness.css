@@ -52,3 +52,5 @@
   .fit-compact .fit-detail-photo {display:none}
 }
 .fit-training-actions {position:sticky;bottom:64px;background:#fffcf7;padding:8px 0 10px;z-index:1}
+.fit-record-exercise {min-inline-size:0;margin:14px 0;padding:10px 12px 12px;border:1px solid var(--fit-hair)}
+.fit-record-exercise legend {padding-inline:5px;font-weight:650}

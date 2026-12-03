@@ -29,6 +29,11 @@ const visual={
   mobility:'fitness-mobility',
   cardio:'fitness-cardio',
 }
+type ExerciseDraft={name:string;sets:string;reps:string;loadKg:string}
+const exerciseFields=['sets','reps','loadKg'] as const
+const exerciseLabel={sets:'Actual sets',reps:'Actual reps',loadKg:'Actual load (kg)'}
+const asDraft=(actual:NonNullable<WorkoutLog['exercises']>[number]):ExerciseDraft=>({name:actual.name,sets:actual.sets?.toString()??'',reps:actual.reps?.toString()??'',loadKg:actual.loadKg?.toString()??''})
+const historyExerciseKey=(index:number)=>'record-'+index
 function actualSummary(actual:NonNullable<WorkoutLog['exercises']>[number]) {
   return [actual.sets===null?null:`${actual.sets} sets`,actual.reps===null?null:`${actual.reps} reps`,actual.loadKg===null?null:`${actual.loadKg} kg`].filter(value=>value!==null).join(' · ')
 }
@@ -44,7 +49,7 @@ function LinkButton({children,onClick,disabled=false}:{children:React.ReactNode;
 function Primary({children,onClick,disabled=false}:{children:React.ReactNode;onClick:()=>void;disabled?:boolean}) {
   return <button type="button" className="fit-primary" onClick={onClick} disabled={disabled}>{children}</button>
 }
-const blankSession=()=>({short:false,choice:null as null|'short'|'recovery',low:false,load:'',step:0,states:{} as Record<string,'done'|'skipped'>,actuals:{} as Record<string,{name:string;sets:string;reps:string;loadKg:string}>})
+const blankSession=()=>({short:false,choice:null as null|'short'|'recovery',low:false,load:'',step:0,states:{} as Record<string,'done'|'skipped'>,actuals:{} as Record<string,ExerciseDraft>})
 export function Fitness({date, today, days, logs, saveWorkout, removeWorkout, onDateChange,customWorkouts=[],saveCustomWorkouts,scheduledWorkouts=[],safetyBlocks=[],blockDate,scheduleCustom,readOnly=false,initialView='atelier'}:WorkoutProps) {
   const baseToday=useRef(today??date).current
   const [customActive,setCustomActive]=useState<CustomWorkout|null>(null)
@@ -99,10 +104,12 @@ export function Fitness({date, today, days, logs, saveWorkout, removeWorkout, on
     if(load===undefined&&!explicit){setError('Enter an optional load from 0 to 300 kg, or leave it empty.');return}
     const old=retry.current
     const id=editingLog?.id??(old?.date===date&&old?.name===name&&old?.outcome===outcome?old.id:crypto.randomUUID())
-    const details=Object.values(session.actuals).filter(row=>row.sets!==''||row.reps!==''||row.loadKg!=='')
+    const details=editingLog
+      ? (editingLog.exercises??[]).map((actual,index)=>session.actuals[historyExerciseKey(index)]??asDraft(actual))
+      : Object.values(session.actuals).filter(row=>row.sets!==''||row.reps!==''||row.loadKg!=='')
     if(details.some(row=>[row.sets,row.reps].some(value=>value!==''&&(!/^\d+$/.test(value)||Number(value)<0||Number(value)>999))||parseLoad(row.loadKg)===undefined)&&!explicit&&outcome!=='stopped'){setError('Use whole numbers from 0 to 999 for sets and reps, and an optional load from 0 to 300 kg.');return}
-    const exercises=(outcome==='completed'||outcome==='modified')?(editingLog?.exercises??details.map(row=>({name:row.name,sets:row.sets===''?null:Number(row.sets),reps:row.reps===''?null:Number(row.reps),loadKg:parseLoad(row.loadKg)??null}))):undefined
-    const log=explicit??{id,date,name,outcome,loadKg:load??null,...(exercises?.length?{exercises}: {})}
+    const exercises=(outcome==='completed'||outcome==='modified')?details.map(row=>({name:row.name,sets:row.sets===''?null:Number(row.sets),reps:row.reps===''?null:Number(row.reps),loadKg:parseLoad(row.loadKg)??null})):undefined
+    const log=explicit??{id,date:editingLog?.date??date,name,outcome,loadKg:load??null,...(exercises?.length?{exercises}: {})}
     if(outcome==='stopped'){setStopped(previous=>previous.includes(date)?previous:[...previous,date]);blockDate?.(date)}
     retry.current=log;write.current=true;setPending(true);setError('');setFeedback('')
     try{await saveWorkout(log);setOpenedLogId(log.id);retry.current=null;setEditing(false);setConfirmDelete(false);move('detail');setFeedback(outcome==='stopped'?'Stop recorded.':'Workout record saved.')}
@@ -193,8 +200,16 @@ export function Fitness({date, today, days, logs, saveWorkout, removeWorkout, on
     {current.guarded?<section className="fit-stop" aria-label="Workout safety"><h2>Safety comes first.</h2><p>This session cannot be restarted or replaced. If you have a real emergency, contact local emergency services.</p>{!readOnly&&retry.current?.outcome==='stopped'&&<Primary disabled={pending} onClick={()=>{if(retry.current)void record('stopped',undefined,retry.current)}}>Retry saving stop</Primary>}</section>:
     current.log?<section><h2>Workout record</h2><p>{current.status} · {current.log.loadKg===null?'Load not recorded':current.log.loadKg+' kg recorded'}</p>
       {!!current.log.exercises?.length&&<ul>{current.log.exercises.map((e,i)=><li key={i}>{e.name} · {e.sets===null?'Sets not recorded':e.sets+' sets'} · {e.reps===null?'Reps not recorded':e.reps+' reps'} · {e.loadKg===null?'Load not recorded':e.loadKg+' kg'}</li>)}</ul>}
-      {!readOnly&&(editing?<form onSubmit={e=>{e.preventDefault();void record(current.log!.outcome,current.log)}}><label>Optional session load (kg)<input type="number" min="0" max="300" step="any" value={session.load} onChange={e=>revise({load:e.target.value})}/></label><Primary disabled={pending} onClick={()=>void record(current.log!.outcome,current.log)}>Save changes</Primary><LinkButton onClick={()=>setEditing(false)}>Cancel edit</LinkButton></form>:
-      <div className="fit-actions">{(current.log.outcome==='completed'||current.log.outcome==='modified')&&<LinkButton onClick={()=>{revise({load:current.log?.loadKg?.toString()??''});setEditing(true)}}>Edit recorded load</LinkButton>}
+      {!readOnly&&(editing?<form className="fit-list" onSubmit={e=>{e.preventDefault();void record(current.log!.outcome,current.log)}}>
+        <label>Optional session load (kg)<input type="number" min="0" max="300" step="any" value={session.load} onChange={e=>revise({load:e.target.value})}/></label>
+        {!!current.log.exercises?.length&&<><h3>Recorded exercises</h3><p className="fit-legend">Leave a field empty if it was not recorded. Zero is saved as zero.</p>{current.log.exercises.map((actual,index)=>{
+          const key=historyExerciseKey(index)
+          const entry=session.actuals[key]??asDraft(actual)
+          return <fieldset className="fit-record-exercise" key={key} disabled={pending}><legend>{actual.name}</legend><div className="fit-actions">{exerciseFields.map(field=><label key={field}>{exerciseLabel[field]}<input type="number" min="0" max={field==='loadKg'?300:999} step={field==='loadKg'?'any':'1'} value={entry[field]} onChange={e=>revise({actuals:{...session.actuals,[key]:{...entry,[field]:e.target.value}}})}/></label>)}</div></fieldset>
+        })}</>}
+        <div className="fit-actions"><button className="fit-primary" type="submit" disabled={pending}>Save changes</button><LinkButton disabled={pending} onClick={()=>{setEditing(false);setError('')}}>Cancel edit</LinkButton></div>
+      </form>:
+      <div className="fit-actions">{(current.log.outcome==='completed'||current.log.outcome==='modified')&&<LinkButton onClick={()=>{revise({load:current.log?.loadKg?.toString()??'',actuals:{}});setConfirmDelete(false);setEditing(true)}}>{current.log.exercises?.length?'Edit workout record':'Edit recorded load'}</LinkButton>}
       {!confirmDelete?<LinkButton onClick={()=>setConfirmDelete(true)}>Delete workout record</LinkButton>:<><Primary disabled={pending} onClick={()=>void deleteLog(current.log!)}>Confirm delete</Primary><LinkButton onClick={()=>setConfirmDelete(false)}>Cancel delete</LinkButton></>}</div>)}</section>:
     <>
       {activeGuide&&<><section className="fit-objective"><p>{activeGuide.focus}</p>{!!activeGuide.muscles.length&&<details><summary>{activeGuide.muscles.join(' · ')}</summary><p>These are example muscle groups. Illustrated anatomical references are pending review.</p></details>}</section>
