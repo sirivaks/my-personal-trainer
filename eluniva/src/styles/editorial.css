@@ -67,13 +67,12 @@ nav button{border-radius:0}
 .el-home-header .wordmark{font-size:2.125rem;overflow-wrap:anywhere}
 .el-home{margin-block-start:clamp(1.35rem,5vw,2rem)}
 .el-home h1{font-size:1.5rem;line-height:1.22;margin:0 0 .75rem;max-inline-size:100%;overflow-wrap:anywhere}
-.el-home-workout{display:grid;grid-template-columns:minmax(0,1fr) minmax(3.75rem,28%);align-items:start;gap:clamp(.6rem,3vw,1rem);border-block:1px solid var(--el-hairline);padding-block:.8rem}
+.el-home > .el-image{inline-size:100%;aspect-ratio:2.1;max-block-size:190px;margin:0;border-radius:5px}
+.el-home-workout{border-bottom:1px solid var(--el-hairline);padding-block:.8rem}
 .el-home-workout-copy{min-inline-size:0}
 .el-home-workout h2{font-size:1.25rem;line-height:1.25;margin:0 0 .5rem;overflow-wrap:anywhere}
 .el-home-workout .el-primary{min-block-size:44px;max-inline-size:100%;padding-inline:.8rem;overflow-wrap:anywhere}
-.el-home-workout .el-image{inline-size:min(100%,112px);aspect-ratio:1.1;margin:0;justify-self:end;border-radius:5px}
 .el-home-metrics{margin-block-start:1.4rem}
 .el-home-metrics h2{font-size:1.25rem;line-height:1.25;margin-block:0}
 .el-home-metrics .el-metrics{margin-block-start:.5rem}
 .el-home-metrics .el-metrics>div{padding-block:.55rem}
-@media(max-width:22rem){.el-home-workout{grid-template-columns:minmax(0,1fr) minmax(0,26%)}}

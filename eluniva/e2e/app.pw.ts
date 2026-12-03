@@ -708,3 +708,28 @@ test('R08 R09 R10 diary preserves legacy slots, drafts recent foods, safely retr
   await page.reload();
   expect(await entries()).toEqual([legacy,first]);
 });
+
+test('Home restores the original full-width photograph without hiding the workout action', async ({ page }) => {
+  await page.goto('/')
+  await enter(page, 'Rowan')
+  for (const [width, height] of [[320, 568], [390, 844]]) {
+    await page.setViewportSize({ width, height })
+    const hero = page.locator('.el-home > figure')
+    const image = hero.locator('img')
+    const action = button(page, 'View today’s workout')
+    await expect(image).toHaveAttribute('src', /home-editorial-v1-480\.webp$/)
+    await expect.poll(() => image.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0)
+    const [photo, section, workout, navigation] = await Promise.all([
+      hero.boundingBox(), page.locator('.el-home').boundingBox(), action.boundingBox(), page.getByRole('navigation').boundingBox(),
+    ])
+    if (!photo || !section || !workout || !navigation) throw new Error('Home layout is missing')
+    expect(photo.width).toBeCloseTo(section.width)
+    expect(photo.width / photo.height).toBeGreaterThan(1.9)
+    expect(photo.height).toBeLessThanOrEqual(190)
+    expect(workout.y).toBeGreaterThan(photo.y + photo.height)
+    expect(workout.y + workout.height).toBeLessThan(navigation.y)
+    await expect(page.getByRole('heading', { name: 'Day summary' })).toBeVisible()
+  }
+  await button(page, 'View today’s workout').click()
+  await expect(button(page, 'Begin workout')).toBeVisible()
+})

@@ -16,10 +16,10 @@ const journalDateLabel=(d:string)=>new Intl.DateTimeFormat('en-GB',{
  weekday:'short',day:'numeric',month:'short',year:d.slice(0,4)===DEMO_DATE.slice(0,4)?undefined:'numeric',timeZone:'UTC',
 }).format(new Date(d+'T12:00:00Z'));
 function Wordmark(){return <span className="wordmark">eluniva<span className="wordmark-dot">.</span></span>;}
-function EditorialPhoto({compact=false}:{compact?:boolean}={}) {
+function EditorialPhoto() {
  const [missing,setMissing]=useState(false);
  const dir=import.meta.env.BASE_URL+'visuals/images/';
- return <figure className="el-image" aria-hidden="true">{!missing&&<img src={dir+'home-editorial-v1-480.webp'} srcSet={dir+'home-editorial-v1-480.webp 480w, '+dir+'home-editorial-v1-960.webp 960w'} sizes={compact?'112px':'(max-width: 640px) 90vw, 680px'} alt="" onError={()=>setMissing(true)}/>}</figure>;
+ return <figure className="el-image" aria-hidden="true">{!missing&&<img src={dir+'home-editorial-v1-480.webp'} srcSet={dir+'home-editorial-v1-480.webp 480w, '+dir+'home-editorial-v1-960.webp 960w'} sizes="(max-width: 640px) 90vw, 680px" alt="" onError={()=>setMissing(true)}/>}</figure>;
 }
 export function App({repo}:{repo:Repository}){
  const [account,setAccount]=useState<Account|null>(null);
@@ -182,12 +182,12 @@ function Home({name,date,current,snapshot,go,blocked}:{name:string;blocked:boole
  return <>
   <section className="el-home" aria-labelledby="home-title">
    <h1 id="home-title">{name.trim()?`Hello, ${name.trim()}.`:'Hello.'}</h1>
+   <EditorialPhoto/>
    <section className="el-home-workout" aria-labelledby="home-workout-title">
     <div className="el-home-workout-copy">
      <h2 id="home-workout-title">{blocked||work?.outcome==='stopped'?'Workout stopped':current?.workout??work?.name??(current?'Rest and recovery':'No workout planned')}</h2>
      <button className="el-primary" onClick={()=>go('Fitness','detail')}>{blocked||work?.outcome==='stopped'?'View workout safety status':current?.workout?(date===DEMO_DATE?'View today’s workout':'View selected day’s workout'):'See fitness options'}</button>
     </div>
-    <EditorialPhoto compact/>
    </section>
   </section>
   <section className="el-section el-home-metrics" aria-labelledby="numbers"><h2 id="numbers">Day summary</h2><dl className="el-metrics">
