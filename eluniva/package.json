@@ -10,7 +10,7 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && tsc -p tsconfig.shared.json",
     "lint": "eslint src",
     "test": "vitest run",
     "e2e": "playwright test --config e2e/playwright.config.ts",

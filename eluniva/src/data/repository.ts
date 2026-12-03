@@ -1,22 +1,16 @@
 import {openGoogleRepository} from './googleRepository';
 import {createClient} from '@supabase/supabase-js';
 import {demoDays,empty,DEMO_ACCOUNTS,type Account,type Day,type WorkoutLog,type MealLog,type StepLog,type CustomWorkout,type ScheduledWorkout,type Snapshot} from '../domain/models';
+import type {RecordStore, SessionAccess} from '../domain/ports';
 type Entity = WorkoutLog | MealLog | StepLog | CustomWorkout;
-type Collection='workouts'|'meals'|'steps'|'custom'|'scheduled';
-export interface Repository {
+export interface Repository extends RecordStore, SessionAccess {
  mode:'local'|'supabase'|'sheets';
  readOnly?:boolean;
  prepareSheets?:()=>Promise<void>;
  authorizeSheets?:()=>Promise<Account|null>;
  createSheets?:()=>Promise<Account>;
  exportRecords?:(account:string)=>Promise<unknown>;
- account():Promise<Account|null>;
  signIn(emailOrId:string,password:string):Promise<Account>;
- signOut():Promise<void>;
- onSessionChange(listener:(account:Account|null)=>void):()=>void;
- read(account:string):Promise<Snapshot>;
- save<K extends Collection>(account:string,kind:K,row:Snapshot[K][number]):Promise<void>;
- remove(account:string,kind:Collection,id:string):Promise<void>;
 }
 const sessionKey='eluniva:synthetic:active:v1';
 const dataKey=(id:string)=>'eluniva:synthetic:data:v1:'+id;
