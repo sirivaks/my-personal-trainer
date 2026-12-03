@@ -18,10 +18,13 @@ export function App({repo}:{repo:Repository}){
  const [initial,setInitial]=useState(true);
  const [error,setError]=useState('');
  const [pending,setPending]=useState(false);
+ const [googleReady,setGoogleReady]=useState(false);
+ const [canCreate,setCanCreate]=useState(false);
+ useEffect(()=>{let alive=true;repo.prepareSheets?.().then(()=>{if(alive)setGoogleReady(true);}).catch(()=>{if(alive)setError('Google sign-in did not load. Reload to try again.');});return ()=>{alive=false;};},[repo]);
  useEffect(()=>{
   let alive=true;
   let events=0;
-  const off=repo.onSessionChange(a=>{events++;if(alive){setAccount(a);setInitial(false);}});
+  const off=repo.onSessionChange(a=>{events++;if(alive){setAccount(a);setCanCreate(false);setInitial(false);}});
   const observed=events;
   repo.account().then(a=>{if(alive&&events===observed)setAccount(a);}).catch(()=>{if(alive)setError('Could not restore your development session. Try signing in again.');}).finally(()=>{if(alive)setInitial(false);});
   return ()=>{alive=false;off();};
@@ -31,6 +34,16 @@ export function App({repo}:{repo:Repository}){
   setPending(true);setError('');
   try{const a=await repo.signIn(id,pw);window.location.hash='home';setAccount(a);}
   catch{setError('Sign-in was not completed. Check the development account and try again.');}
+  finally{setPending(false);}
+ }
+ async function connectGoogle(create=false){
+  if(pending)return;
+  setPending(true);setError('');
+  try{
+   const result=create?await repo.createSheets?.():await repo.authorizeSheets?.();
+   if(result){setCanCreate(false);window.location.hash='home';setAccount(result);}
+   else setCanCreate(true);
+  }catch(e){setCanCreate(false);setError(e instanceof Error&&e.message.includes('before creating another sheet')?e.message:'Could not connect a verified private test sheet. Check Google permissions and try again.');}
   finally{setPending(false);}
  }
  async function signOut(){
@@ -49,6 +62,10 @@ export function App({repo}:{repo:Repository}){
    <EditorialPhoto/>
    {error&&<p role="alert">{error}</p>}
    {repo.mode==='local'?<div className="row">{DEMO_ACCOUNTS.map(a=><button key={a.id} disabled={pending} onClick={()=>void signIn(a.id)}>Enter as {a.name}</button>)}</div>
+    :repo.mode==='sheets'?<section aria-label="Private Google Sheets connection"><p>Authorize only an Eluniva-created test workbook. Your existing files are not opened. This connection reads fictional records only.</p>
+     {canCreate?<><button type="button" disabled={pending} onClick={()=>void connectGoogle(true)}>Create private test sheet</button> <button className="el-link" type="button" disabled={pending} onClick={()=>{void repo.signOut();setCanCreate(false);}}>Cancel</button></>
+     :<button type="button" disabled={pending||!googleReady} onClick={()=>void connectGoogle()}>Connect Google</button>}
+    </section>
     :<form onSubmit={onSubmit} className="card"><label htmlFor="email">Synthetic email</label><input id="email" name="email" type="email" autoComplete="username" required/><label htmlFor="password">Development password</label><input id="password" name="password" type="password" autoComplete="current-password" required/><button disabled={pending}>Sign in</button></form>}
   </section>
  </main></div>;
@@ -62,6 +79,7 @@ function Journal({account,repo,signOut,sessionError}:{account:Account;repo:Repos
  const [fault,setFault]=useState(false);
  const [reload,resetLoad]=useState(0);
  const [leaving,setLeaving]=useState(false);
+ const [exportError,setExportError]=useState(false);
  const safetyKey='eluniva:synthetic:safety:v1:'+account.id;
  const [safetyBlocks,setSafetyBlocks]=useState<string[]>(()=>{
   try {const stored:unknown=JSON.parse(sessionStorage.getItem(safetyKey)??'[]');return Array.isArray(stored)?stored.filter((d):d is string=>typeof d==='string'):[];}catch{return [];}
@@ -113,9 +131,9 @@ function Journal({account,repo,signOut,sessionError}:{account:Account;repo:Repos
  const steps=snapshot?.steps.find(r=>r.date===date)??null;
  return <>
   <a className="skip" href="#journal" onClick={e=>{e.preventDefault();document.getElementById('journal')?.focus();}}>Skip to content</a>
-  <header><div className="utility"><Wordmark/><button className="el-quick" aria-expanded={quick} aria-controls="quick-entry" onClick={()=>setQuick(!quick)}>Quick log</button></div>
+  <header><div className="utility"><Wordmark/>{!repo.readOnly&&<button className="el-quick" aria-expanded={quick} aria-controls="quick-entry" onClick={()=>setQuick(!quick)}>Quick log</button>}</div>
    <div className="el-masthead"><span>{route==='Home'?'Daily journal':route}</span><label>Journal date <input type="date" aria-label="Journal date" value={date} onChange={e=>canDate(e.target.value)}/></label></div>
-   <p className="tag">Synthetic records only · {repo.mode==='local'?'Saved in this browser':'Local Supabase'} · {account.name}</p>
+   <p className="tag">Synthetic records only · {repo.mode==='local'?'Saved in this browser':repo.mode==='sheets'?'Private Google Sheets · read only':'Local Supabase'} · {account.name}</p>
   </header>
   <main id="journal" tabIndex={-1}>
    {quick&&<section id="quick-entry" className="el-log-panel" aria-label="Quick log"><StepsEntry key={date} date={date} steps={steps} saveSteps={log=>save('steps',log)}/><button className="el-link" onClick={()=>go('Nutrition')}>Open meal journal</button></section>}
@@ -123,10 +141,10 @@ function Journal({account,repo,signOut,sessionError}:{account:Account;repo:Repos
    {!snapshot&&!fault&&<p role="status">Opening your records…</p>}
    {sessionError&&<p role="alert">{sessionError}</p>}
    {snapshot&&route==='Home'&&<Home date={date} current={current} snapshot={snapshot} go={go} blocked={safetyBlocks.includes(date)}/>}
-   {snapshot&&route==='Fitness'&&<Fitness key={featureView} date={date} today={DEMO_DATE} days={effectiveDays} scheduledWorkouts={snapshot.scheduled} safetyBlocks={safetyBlocks} blockDate={blockDate} scheduleCustom={async (d,w)=>{if(d<=DEMO_DATE||!snapshot.days.some(day=>day.date===d)||snapshot.workouts.some(actual=>actual.date===d)||snapshot.scheduled.some(existing=>existing.date===d)||blocked.current.has(d))throw new Error('Date no longer eligible');await save('scheduled',{id:crypto.randomUUID(),templateId:w.id,date:d,name:w.name,exercises:[...w.exercises]});}} logs={snapshot.workouts} saveWorkout={log=>save('workouts',log)} removeWorkout={id=>remove('workouts',id)} onDateChange={canDate} initialView={featureView} customWorkouts={snapshot.custom} saveCustomWorkouts={async routines=>{for(const routine of routines)if(JSON.stringify(snapshot.custom.find(r=>r.id===routine.id))!==JSON.stringify(routine))await save('custom',routine);}}/>}
-   {snapshot&&route==='Nutrition'&&<Nutrition date={date} meals={snapshot.meals} plannedMeal={current?.meal??null} saveMeal={log=>save('meals',log)} removeMeal={id=>remove('meals',id)}/>}
+   {snapshot&&route==='Fitness'&&<Fitness readOnly={repo.readOnly} key={featureView} date={date} today={DEMO_DATE} days={effectiveDays} scheduledWorkouts={snapshot.scheduled} safetyBlocks={safetyBlocks} blockDate={blockDate} scheduleCustom={async (d,w)=>{if(d<=DEMO_DATE||!snapshot.days.some(day=>day.date===d)||snapshot.workouts.some(actual=>actual.date===d)||snapshot.scheduled.some(existing=>existing.date===d)||blocked.current.has(d))throw new Error('Date no longer eligible');await save('scheduled',{id:crypto.randomUUID(),templateId:w.id,date:d,name:w.name,exercises:[...w.exercises]});}} logs={snapshot.workouts} saveWorkout={log=>save('workouts',log)} removeWorkout={id=>remove('workouts',id)} onDateChange={canDate} initialView={featureView} customWorkouts={snapshot.custom} saveCustomWorkouts={async routines=>{for(const routine of routines)if(JSON.stringify(snapshot.custom.find(r=>r.id===routine.id))!==JSON.stringify(routine))await save('custom',routine);}}/>}
+   {snapshot&&route==='Nutrition'&&<Nutrition readOnly={repo.readOnly} date={date} meals={snapshot.meals} plannedMeal={current?.meal??null} saveMeal={log=>save('meals',log)} removeMeal={id=>remove('meals',id)}/>}
    {snapshot&&route==='Progress'&&<Progress snapshot={snapshot}/>}
-   {route==='More'&&<section className="el-section"><h1>More</h1><p>Signed in as {account.name}. Integrations are not connected.</p><p>{repo.mode==='local'?'These fictional entries are stored only in this browser.':'This review uses a local database. Do not enter personal records.'}</p><button disabled={leaving} onClick={async()=>{if(activeWrite.current){return;}setLeaving(true);await signOut();if(mounted.current)setLeaving(false);}}>Sign out</button></section>}
+   {route==='More'&&<section className="el-section"><h1>More</h1><p>Signed in as {account.name}.</p><p>{repo.mode==='local'?'These fictional entries are stored only in this browser.':repo.mode==='sheets'?'Only the private synthetic workbook is connected; nothing is written to it from these screens.':'This review uses a local database. Do not enter personal records.'}</p>{repo.exportRecords&&<div><button disabled={!snapshot} onClick={async()=>{try{setExportError(false);const data=await repo.exportRecords?.(account.id);const url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='eluniva-synthetic-export.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}catch{setExportError(true);}}}>Export synthetic records</button>{exportError&&<p role="alert">Export could not be verified.</p>}</div>}<button disabled={leaving} onClick={async()=>{if(activeWrite.current){return;}setLeaving(true);await signOut();if(mounted.current)setLeaving(false);}}>{repo.mode==='sheets'?'Disconnect Google Sheets':'Sign out'}</button></section>}
   </main>
   <nav aria-label="Main navigation"><div className="row">{routes.map(r=><button type="button" key={r} aria-current={route===r?'page':undefined} onClick={()=>go(r)}>{r}</button>)}</div></nav>
  </>;

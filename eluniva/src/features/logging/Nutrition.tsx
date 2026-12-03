@@ -10,6 +10,7 @@ export interface MealOption {
   name: string;
 }
 export interface NutritionProps {
+  readOnly?: boolean;
   date: string;
   dates?: readonly string[];
   onDateChange?: (date: string) => void;
@@ -43,7 +44,7 @@ function makeDraft(date: string, name = '', mode: Draft['mode'] = 'new', from?: 
 }
 
 export function Nutrition({
-  date, dates, onDateChange, options, plannedMeal, onSelectMeal, meals, saveMeal, removeMeal,
+  date, dates, onDateChange, options, plannedMeal, onSelectMeal, meals, saveMeal, removeMeal, readOnly = false,
 }: NutritionProps) {
   const id = useId();
   const editor = useRef<HTMLInputElement>(null);
@@ -82,7 +83,7 @@ export function Nutrition({
   }
 
   async function perform(work: () => unknown | Promise<unknown>, ok: () => void, failed: string) {
-    if (inFlight.current) return;
+    if (readOnly || inFlight.current) return;
     inFlight.current = true;
     setPending(true);
     resetFeedback();
@@ -99,7 +100,7 @@ export function Nutrition({
 
   async function submitMeal(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (inFlight.current) return;
+    if (readOnly || inFlight.current) return;
     const name = visible.name.trim();
     if (!name || name.length > 80) {
       setInvalid('meal');
@@ -139,12 +140,12 @@ export function Nutrition({
   }
 
   return <div className="nutrition-logging">
-    <section className="hero"><span className="eyebrow">Nourishment</span><h1>A place at the table.</h1><p>Fictional meals and manually supplied values only.</p></section>
+    <section className="hero"><span className="eyebrow">Nourishment</span><h1>A place at the table.</h1><p>{readOnly ? 'Imported meals and supplied values. Your source is read-only.' : 'Fictional meals and manually supplied values only.'}</p></section>
     {dates && onDateChange && <><label htmlFor={id + 'day'}>Demo day</label>
     <select id={id + 'day'} value={date} disabled={pending} onChange={(event) => {
       start(null); onDateChange(event.currentTarget.value);
     }}>{dates.map((day) => <option key={day} value={day}>{dateLabel(day)}</option>)}</select></>}
-    <section className="card">
+    {!readOnly && <section className="card">
       <h2>Demo meals for {dateLabel(date)}</h2>
       <p>Pick a meal for this day. This does not log it.</p>
       <div className="row">{mealOptions.map((option) => <button key={option.id} type="button" className="secondary"
@@ -177,7 +178,7 @@ export function Nutrition({
           {form && <button type="button" className="secondary" disabled={pending} onClick={() => start(null)}>Cancel draft</button>}
         </div>
       </form>
-    </section>
+    </section>}
     <section className="card">
       <h2>Logged for {dateLabel(date)}</h2>
       {!loggedHere.length ? <p>No meals logged for this day.</p> : <ul>{nutrientFields.map(([key, title, unit]) => {
@@ -194,7 +195,7 @@ export function Nutrition({
         <h3>{meal.name}</h3>
         <p><time dateTime={meal.date}>{dateLabel(meal.date)}</time>{meal.portion && ' · ' + meal.portion}</p>
         <p className="small">{nutrientFields.map(([key, title, unit]) => title + ': ' + (nutrientValue(meal, key) === null ? 'not supplied' : nutrientValue(meal, key) + ' ' + unit)).join(' · ')}</p>
-        <div className="row">{deleteId === meal.id ? <>
+        {!readOnly && <div className="row">{deleteId === meal.id ? <>
           <button type="button" disabled={pending} onClick={() => void perform(() => removeMeal(meal.id), () => {
             setDeleteId(null);
             if (draft?.id === meal.id) start(null);
@@ -206,7 +207,7 @@ export function Nutrition({
           <button className="secondary" type="button" disabled={pending} onClick={() => start(makeDraft(meal.date, '', 'edit', meal))}>Edit</button>
           <button className="secondary" type="button" disabled={pending} onClick={() => start(makeDraft(date, '', 'repeat', meal))}>Repeat as draft</button>
           <button className="secondary" type="button" disabled={pending} onClick={() => { setDeleteId(meal.id); resetFeedback(); }}>Delete</button>
-        </>}</div>
+        </>}</div>}
         <hr />
       </article>)}
     </section>

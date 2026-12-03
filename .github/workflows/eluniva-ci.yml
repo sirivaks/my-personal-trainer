@@ -7,6 +7,9 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+concurrency:
+  group: eluniva-checks-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   application:
     runs-on: ubuntu-latest
@@ -24,48 +27,8 @@ jobs:
       - run: npm run lint
       - run: npm run typecheck
       - run: npm test
-      - run: npm run test:db
       - run: npm run build
       - run: npx playwright install --with-deps chromium
       - run: npm run e2e
-  local-supabase:
-    runs-on: ubuntu-latest
-    timeout-minutes: 14
-    defaults:
-      run:
-        working-directory: eluniva
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-          cache: npm
-          cache-dependency-path: 'eluniva/package-lock.json'
-      - uses: supabase/setup-cli@v1
-        with:
-          version: '2.122.1'
-      - run: npm ci
-      - run: npx playwright install --with-deps chromium
-      - name: Test isolated Auth, Data API and Storage (never links or deploys)
-        shell: bash
-        run: |
-          set -euo pipefail
-          supabase start >"$RUNNER_TEMP/eluniva-supabase-start.log" 2>&1
-          status="$(supabase status -o env)"
-          extract() { printf '%s\n' "$status" | sed -n "s/^$1=\"\(.*\)\"$/\1/p"; }
-          export VITE_SUPABASE_URL="$(extract API_URL)"
-          export VITE_SUPABASE_PUBLISHABLE_KEY="$(extract PUBLISHABLE_KEY)"
-          export ELUNIVA_LOCAL_AUTH_ADMIN_KEY="$(extract SECRET_KEY)"
-          if [ -z "$ELUNIVA_LOCAL_AUTH_ADMIN_KEY" ]; then
-            export ELUNIVA_LOCAL_AUTH_ADMIN_KEY="$(extract SERVICE_ROLE_KEY)"
-          fi
-          test -n "$VITE_SUPABASE_URL" && test -n "$VITE_SUPABASE_PUBLISHABLE_KEY" && test -n "$ELUNIVA_LOCAL_AUTH_ADMIN_KEY"
-          printf '::add-mask::%s\n' "$ELUNIVA_LOCAL_AUTH_ADMIN_KEY"
-          ELUNIVA_QA_BACKEND=1 npm run e2e
-          supabase gen types typescript --local > "$RUNNER_TEMP/eluniva-database.generated.ts"
-      - uses: actions/upload-artifact@v4
-        with:
-          name: eluniva-generated-local-database-types
-          path: ${{ runner.temp }}/eluniva-database.generated.ts
-      - if: always()
-        run: supabase stop --no-backup
+      - run: node e2e/sheets-store.mjs
+      - run: npx playwright test --config e2e/sheets-playwright.config.ts

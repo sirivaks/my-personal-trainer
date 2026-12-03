@@ -1,0 +1,192 @@
+import { test, expect, type BrowserContext, type Page } from '@playwright/test'
+const token = 'fake-token-never-persist-012345678'
+const tokenTwo = 'fake-second-token-never-persist-876543210'
+const picked = 'synthetic-user-selected-file-0123456789'
+const otherFile = 'synthetic-unselected-file-9876543210'
+const title = 'Eluniva Synthetic QA'
+const scope = 'https://www.googleapis.com/auth/drive.file'
+const subject = 'synthetic-owner-111'
+const header = ['schema_version','operation_id','subject','kind','entity_id','base_version','action','timestamp','payload']
+
+type Options={oauth?:'allow'|'deny';sheetStatus?:200|401|403;shared?:boolean}
+async function setup(context:BrowserContext,options:Options={}) {
+  const external: {url:URL,auth:string|undefined,method:string}[]=[]
+  const unexpected:string[]=[]
+  const fakeSdk=`
+  (() => {
+    const opt=${JSON.stringify(options)}, token=${JSON.stringify(token)}, picked=${JSON.stringify(picked)}, title=${JSON.stringify(title)};
+    window.google=window.google||{};
+    window.google.accounts={oauth2:{
+      initTokenClient(config){
+        window.__fixtureOAuthScope=config.scope;
+        window.__fixtureIncludesGrantedScopes=config.include_granted_scopes;
+        return {requestAccessToken(){
+          queueMicrotask(()=>opt.oauth==='deny' ? config.callback({error:'access_denied'}) : config.callback({access_token:window.__sheetsSecondAuthorization?${JSON.stringify(tokenTwo)}:token,token_type:'Bearer',expires_in:3600,scope:config.scope}))
+        }}
+      },
+      hasGrantedAllScopes:()=>true,
+      hasGrantedAnyScope:()=>true,
+      revoke:(_,callback)=>callback?.()
+    }};
+  })();
+  `;
+  await context.route('**/*',async route=>{
+    const req=route.request();
+    const url=new URL(req.url());
+    if(['127.0.0.1','localhost'].includes(url.hostname))return route.continue();
+    if(req.method()==='OPTIONS'&&url.hostname.endsWith('.googleapis.com'))return route.fulfill({status:204,headers:{
+      'Access-Control-Allow-Origin':'*','Access-Control-Allow-Methods':'GET,POST,PUT,OPTIONS','Access-Control-Allow-Headers':'authorization,content-type'}});
+    const auth=(await req.allHeaders()).authorization;
+    external.push({url,auth,method:req.method()});
+    if(url.hostname==='accounts.google.com'&&url.pathname.includes('/gsi/client')||/^(apis|www)\.google\.com$/.test(url.hostname)&&/(\/js\/api\.js|\/picker)/.test(url.pathname)){
+      return route.fulfill({status:200,contentType:'application/javascript',body:fakeSdk});
+    }
+    const json=(value:unknown,status=200)=>route.fulfill({status,contentType:'application/json',headers:{'access-control-allow-origin':'*'},body:JSON.stringify(value)});
+    const second=auth==='Bearer '+tokenTwo;
+    const currentFile=second?otherFile:picked;
+    if(url.hostname==='sheets.googleapis.com'&&url.pathname==='/v4/spreadsheets'&&req.method()==='POST'){
+      return json({spreadsheetId:currentFile,properties:{title},sheets:[{properties:{title:'Eluniva_v1'}}]});
+    }
+    if(url.pathname.includes('userinfo')&&url.hostname.endsWith('.googleapis.com'))return json({sub:second?'synthetic-owner-222':subject,email:'synthetic@example.invalid',id:second?'synthetic-owner-222':subject});
+    if(url.hostname.endsWith('.googleapis.com')&&url.pathname.includes('/drive/')&&url.pathname.includes('/files/'+currentFile)){
+      if(url.pathname.includes('/permissions'))return json({permissions:options.shared?[{id:'any',type:'anyone',role:'reader'}]:[{id:'owner',type:'user',emailAddress:'synthetic@example.invalid',role:'owner'}]});
+      return json({id:currentFile,name:title,mimeType:'application/vnd.google-apps.spreadsheet',ownedByMe:true,isAppAuthorized:true,owners:[{me:true,emailAddress:'synthetic@example.invalid'}],permissions:options.shared?[{role:'reader',type:'anyone'}]:[{type:'user',role:'owner'}],shared:!!options.shared,capabilities:{canEdit:true},trashed:false});
+    }
+    if(url.hostname==='sheets.googleapis.com'&&url.pathname.startsWith('/v4/spreadsheets/'+currentFile+'/values/')){
+      if(req.method()==='PUT'||req.method()==='POST')return json({spreadsheetId:currentFile,updatedCells:9,updatedRange:"'Eluniva_v1'!A1:I1"});
+      if(options.sheetStatus&&options.sheetStatus!==200)return json({error:{status:options.sheetStatus===401?'UNAUTHENTICATED':'PERMISSION_DENIED'}},options.sheetStatus);
+      const day='2026-12-07', owner=second?'synthetic-owner-222':subject;
+      const sampleMeal=second?'Synthetic second account lunch':'Synthetic first account lunch';
+      return json({range:"'Eluniva_v1'!A1:I2",values:[header,[1,'fixture-day-2026-12-07',owner,'days',day,0,'save','2026-12-03T00:00:00.000Z',JSON.stringify({date:day,workout:'Lower body strength',meal:sampleMeal})]]});
+    }
+    unexpected.push(url.origin+url.pathname);
+    return route.abort();
+  });
+  return {external,unexpected};
+}
+
+function connect(page:Page){return page.getByRole('button',{name:'Connect Google',exact:true});}
+const create=(page:Page)=>page.getByRole('button',{name:'Create private test sheet',exact:true});
+const collection=['localStorage','sessionStorage'] as const
+async function tokenIsAbsent(page:Page){
+  const saved=await page.evaluate(async collection=>{
+    const request=<T>(r:IDBRequest<T>)=>new Promise<T>((resolve,reject)=>{r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error)});
+    const contents=[];
+    for(const descriptor of await indexedDB.databases()){
+      if(!descriptor.name)continue;
+      const db=await request(indexedDB.open(descriptor.name));
+      try{
+        for(const name of Array.from(db.objectStoreNames)){
+          const store=db.transaction(name).objectStore(name);
+          const [keys,values]=await Promise.all([request(store.getAllKeys()),request(store.getAll())]);
+          contents.push([descriptor.name,name,keys,values]);
+        }
+      }finally{db.close()}
+    }
+    return {values:collection.flatMap(key=>Object.entries(window[key])),
+      cookie:document.cookie,contents,href:location.href,text:document.body.innerText};
+  },collection);
+  expect(JSON.stringify(saved)).not.toContain(token);
+  expect(JSON.stringify(saved)).not.toContain(tokenTwo);
+}
+
+test('setup explicitly creates only one private synthetic sheet and never persists the token',async({page,context})=>{
+  const mock=await setup(context);
+  await page.goto('/');
+  await connect(page).click();
+  await create(page).waitFor();
+  expect(mock.external.filter(r=>r.url.host==='sheets.googleapis.com')).toHaveLength(0);
+  const requested = String(await page.evaluate(()=>Reflect.get(window,'__fixtureOAuthScope'))).split(/\s+/);
+  expect(requested).toContain(scope);
+  expect(await page.evaluate(()=>Reflect.get(window,'__fixtureIncludesGrantedScopes'))).toBe(false);
+  expect(requested.filter(value=>/auth\/(drive|spreadsheets)/.test(value))).toEqual([scope]);
+  await create(page).click();
+  await page.getByRole('navigation',{name:'Main navigation'}).waitFor();
+  await expect(page.getByText('Synthetic first account lunch',{exact:true})).toBeVisible();
+  await expect(page.getByRole('button',{name:'Quick log',exact:true})).toBeHidden();
+  await page.getByRole('navigation').getByRole('button',{name:'Nutrition',exact:true}).click();
+  await expect(page.getByRole('button',{name:'Log meal',exact:true})).toBeHidden();
+  const requests=mock.external.filter(r=>r.url.host==='sheets.googleapis.com');
+  expect(requests.filter(r=>r.url.pathname==='/v4/spreadsheets'&&r.method==='POST')).toHaveLength(1);
+  expect(requests.some(r=>r.method==='GET'&&r.url.pathname.includes(picked))).toBeTruthy();
+  expect(requests.every(r=>r.url.pathname==='/v4/spreadsheets'||r.url.pathname.startsWith('/v4/spreadsheets/'+picked+'/'))).toBeTruthy();
+  expect(requests.some(r=>r.url.pathname.includes(otherFile))).toBeFalsy();
+  expect(requests.every(r=>r.auth==='Bearer '+token&&!r.url.href.includes(token))).toBeTruthy();
+  await tokenIsAbsent(page);
+  await page.reload();
+  await connect(page).waitFor();
+  await expect(page.getByText('Synthetic first account lunch',{exact:true})).toBeHidden();
+  await tokenIsAbsent(page);
+  await connect(page).click();
+  await expect(page.getByText('Synthetic first account lunch',{exact:true})).toBeVisible();
+  expect(mock.external.filter(r=>r.method==='POST'&&r.url.hostname==='sheets.googleapis.com')).toHaveLength(1);
+  await tokenIsAbsent(page);
+  expect(mock.unexpected).toEqual([]);
+});
+
+test('denied consent does not contact the Sheets API or show records',async({page,context})=>{
+  const mock=await setup(context,{oauth:'deny'});
+  await page.goto('/');
+  await connect(page).click();
+  await expect(page.getByRole('alert')).toContainText(/denied|declined|not granted|could not|not connected|cancel/i);
+  await expect(create(page)).toBeHidden();
+  expect(mock.external.filter(r=>r.url.host==='sheets.googleapis.com')).toHaveLength(0);
+  await tokenIsAbsent(page);
+  expect(mock.unexpected).toEqual([]);
+});
+
+test('a synthetic sheet with sharing permissions is rejected before reading cells',async({page,context})=>{
+  const mock=await setup(context,{shared:true});
+  await page.goto('/');
+  await connect(page).click();
+  await create(page).click();
+  await expect(page.getByRole('alert')).toContainText(/private|sharing|permissions|could not|not connected/i);
+  await expect(page.getByRole('navigation',{name:'Main navigation'})).toBeHidden();
+  expect(mock.external.some(r=>r.method==='GET'&&r.url.host==='sheets.googleapis.com'&&r.url.pathname.includes('/values/'))).toBeFalsy();
+  await tokenIsAbsent(page);
+  expect(mock.unexpected).toEqual([]);
+});
+
+for(const status of [401,403] as const) {
+  test('backend '+status+' never becomes a successful Sheets connection',async({page,context})=>{
+    const mock=await setup(context,{sheetStatus:status});
+    await page.goto('/');
+    await connect(page).click();
+    await create(page).click();
+    await expect(page.getByRole('alert')).toContainText(/expired|permission|denied|could not|connect|access|authoriz/i);
+    expect(mock.external.some(r=>r.method==='GET'&&r.url.host==='sheets.googleapis.com')).toBeTruthy();
+    await tokenIsAbsent(page);
+    expect(mock.unexpected).toEqual([]);
+  });
+}
+
+test('disconnect and sign in with a different synthetic Google account',async({page,context})=>{
+  const mock=await setup(context);
+  await page.goto('/');
+  await connect(page).click();
+  await create(page).click();
+  const nav=page.getByRole('navigation',{name:'Main navigation'});
+  await nav.waitFor();
+  await expect(page.getByText('Synthetic first account lunch',{exact:true})).toBeVisible();
+  await nav.getByRole('button',{name:'More',exact:true}).click();
+  await page.getByRole('button',{name:'Disconnect Google Sheets',exact:true}).click();
+  await expect(nav).toBeHidden();
+  await expect(page.getByText('Synthetic first account lunch',{exact:true})).toBeHidden();
+  await page.evaluate(()=>{Reflect.set(window,'__sheetsSecondAuthorization',true)});
+  const start=mock.external.length;
+  await connect(page).click();
+  await create(page).waitFor();
+  expect(mock.external.slice(start).some(r=>r.url.pathname.includes(picked))).toBeFalsy();
+  await create(page).click();
+  await nav.waitFor().catch(async e=>{
+    console.log('second-account diagnostic',mock.external.slice(start).map(r=>[r.method,r.url.origin,r.url.pathname,r.auth==='Bearer '+tokenTwo?'second':r.auth==='Bearer '+token?'first':null]),'unexpected',mock.unexpected,'alert',await page.getByRole('alert').allTextContents());
+    throw e;
+  });
+  await expect(page.getByText('Synthetic second account lunch',{exact:true})).toBeVisible();
+  await expect(page.getByText('Synthetic first account lunch',{exact:true})).toBeHidden();
+  const accesses=mock.external.slice(start).filter(r=>r.method==='GET'&&r.url.host==='sheets.googleapis.com');
+  expect(accesses.length).toBeGreaterThan(0);
+  expect(accesses.every(r=>r.url.pathname.includes(otherFile)&&r.auth==='Bearer '+tokenTwo)).toBeTruthy();
+  await tokenIsAbsent(page);
+  expect(mock.unexpected).toEqual([]);
+});

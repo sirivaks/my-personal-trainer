@@ -1,9 +1,15 @@
+import {openGoogleRepository} from './googleRepository';
 import {createClient} from '@supabase/supabase-js';
 import {demoDays,empty,DEMO_ACCOUNTS,type Account,type Day,type WorkoutLog,type MealLog,type StepLog,type CustomWorkout,type ScheduledWorkout,type Snapshot} from '../domain/models';
 type Entity = WorkoutLog | MealLog | StepLog | CustomWorkout;
 type Collection='workouts'|'meals'|'steps'|'custom'|'scheduled';
 export interface Repository {
- mode:'local'|'supabase';
+ mode:'local'|'supabase'|'sheets';
+ readOnly?:boolean;
+ prepareSheets?:()=>Promise<void>;
+ authorizeSheets?:()=>Promise<Account|null>;
+ createSheets?:()=>Promise<Account>;
+ exportRecords?:(account:string)=>Promise<unknown>;
  account():Promise<Account|null>;
  signIn(emailOrId:string,password:string):Promise<Account>;
  signOut():Promise<void>;
@@ -85,6 +91,14 @@ function makeSupabase(url:string,key:string):Repository {
  };
 }
 export function openRepository():Repository {
+ const mode=import.meta.env.VITE_ELUNIVA_BACKEND?.trim();
+ if(mode==='google-sheets'){
+  const id=import.meta.env.VITE_GOOGLE_CLIENT_ID?.trim();
+  if(!id||!id.endsWith('.apps.googleusercontent.com'))throw new Error('Set a Google Web OAuth client ID for the synthetic Sheets mode.');
+  return openGoogleRepository(id);
+ }
+ if(mode&&mode!=='supabase'&&mode!=='local')throw new Error('Unknown backend selection.');
+ if(mode==='local')return makeLocal(window.localStorage);
  const url=import.meta.env.VITE_SUPABASE_URL?.trim(),key=import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY?.trim();
  if(!url&&!key)return makeLocal(window.localStorage);
  if(!url||!key||!key.startsWith('sb_publishable_'))throw new Error('Set a loopback Supabase URL and publishable key');

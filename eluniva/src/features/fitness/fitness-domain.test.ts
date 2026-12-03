@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { WorkoutLog } from '../../domain/models'
-import { addDays, guideFor, logStatus, monday, parseLoad, sessionOutcome, stopBlocks, validDay } from './fitness-domain'
+import { addDays, guideFor, logStatus, monday, parseLoad, previousExerciseActual, sessionOutcome, stopBlocks, validDay } from './fitness-domain'
 
 describe('Fitness selection, log semantics and guards', () => {
   it('anchors weeks to Monday and does not mix selected date with today', () => {
@@ -34,5 +34,31 @@ describe('Fitness selection, log semantics and guards', () => {
     expect(sessionOutcome(true,{})).toBe('modified')
     expect(sessionOutcome(false,{'chair-squat':'skipped'})).toBe('modified')
     expect(sessionOutcome(false,{})).toBe('completed')
+  })
+})
+
+describe('Comparable previous exercise records', () => {
+  const actual={name:'Chair squat',sets:2,reps:8,loadKg:0}
+  const record=(date:string,patch:Partial<WorkoutLog>={}):WorkoutLog=>({
+    id:date,date,name:'Lower body strength',outcome:'completed',loadKg:null,exercises:[actual],...patch,
+  })
+  it('selects an earlier completed exercise for the same session name and preserves zero load', () => {
+    const list=[
+      record('2026-12-10',{outcome:'modified'}),
+      record('2026-12-09',{name:'Morning strength'}),
+      record('2026-12-11'),
+      record('2026-12-08'),
+      record('2026-12-07'),
+    ]
+    expect(previousExerciseActual(list,'2026-12-11','Lower body strength',' chair SQUAT ')).toEqual({date:'2026-12-08',actual})
+  })
+  it('does not treat omitted or ambiguous records as comparable', () => {
+    const list=[
+      record('2026-12-09',{exercises:[]}),
+      record('2026-12-08',{exercises:[actual,actual]}),
+      record('2026-12-07',{exercises:[{...actual,sets:null,reps:null,loadKg:null}]}),
+      record('2026-12-06'),record('2026-12-06',{id:'another-on-same-day'}),
+    ]
+    expect(previousExerciseActual(list,'2026-12-11','Lower body strength','Chair squat')).toBeUndefined()
   })
 })

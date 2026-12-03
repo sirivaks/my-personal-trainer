@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
 import type { CustomWorkout, Day, ScheduledWorkout, WorkoutLog } from '../../domain/models'
-import { addDays, guideFor, logStatus, monday, parseLoad, sessionOutcome, stopBlocks, validDay } from './fitness-domain'
+import { addDays, guideFor, logStatus, monday, parseLoad, previousExerciseActual, sessionOutcome, stopBlocks, validDay } from './fitness-domain'
 import './fitness.css'
 
 type View='atelier'|'week'|'detail'|'training'|'history'|'library'|'custom'|'composer'
 type WorkoutProps={
   date:string
+  readOnly?:boolean
   /** Anchor for the original demo day. Calendar selection does not redefine today. */
   today?:string
   days:Day[]
@@ -28,6 +29,9 @@ const visual={
   mobility:'fitness-mobility',
   cardio:'fitness-cardio',
 }
+function actualSummary(actual:NonNullable<WorkoutLog['exercises']>[number]) {
+  return [actual.sets===null?null:`${actual.sets} sets`,actual.reps===null?null:`${actual.reps} reps`,actual.loadKg===null?null:`${actual.loadKg} kg`].filter(value=>value!==null).join(' · ')
+}
 const dateFmt=(s:string,options:Intl.DateTimeFormatOptions)=>new Intl.DateTimeFormat('en-GB',{...options,timeZone:'UTC'}).format(new Date(s+'T12:00:00Z'))
 const readable=(s:string)=>dateFmt(s,{weekday:'short',day:'numeric',month:'short'})
 function Photo({kind,className=''}:{kind:keyof typeof visual;className?:string}) {
@@ -41,7 +45,7 @@ function Primary({children,onClick,disabled=false}:{children:React.ReactNode;onC
   return <button type="button" className="fit-primary" onClick={onClick} disabled={disabled}>{children}</button>
 }
 const blankSession=()=>({short:false,choice:null as null|'short'|'recovery',low:false,load:'',step:0,states:{} as Record<string,'done'|'skipped'>,actuals:{} as Record<string,{name:string;sets:string;reps:string;loadKg:string}>})
-export function Fitness({date, today, days, logs, saveWorkout, removeWorkout, onDateChange,customWorkouts=[],saveCustomWorkouts,scheduledWorkouts=[],safetyBlocks=[],blockDate,scheduleCustom,initialView='atelier'}:WorkoutProps) {
+export function Fitness({date, today, days, logs, saveWorkout, removeWorkout, onDateChange,customWorkouts=[],saveCustomWorkouts,scheduledWorkouts=[],safetyBlocks=[],blockDate,scheduleCustom,readOnly=false,initialView='atelier'}:WorkoutProps) {
   const baseToday=useRef(today??date).current
   const [customActive,setCustomActive]=useState<CustomWorkout|null>(null)
   const [customName,setCustomName]=useState('')
@@ -87,9 +91,9 @@ export function Fitness({date, today, days, logs, saveWorkout, removeWorkout, on
   function togglePlan(){setCustomActive(null);setOpenedLogId(null);move('week');setWeek(monday(date))}
   const activeExercises=customActive?.exercises??(dateSnapshot&&dateSnapshot.name===current.name?dateSnapshot.exercises:undefined)
   const activeGuide=activeExercises?null:current.guide
-  const startAllowed=!!current.name && !current.guarded && !pending && !current.log && (!session.low||session.short)
+  const startAllowed=!readOnly && !!current.name && !current.guarded && !pending && !current.log && (!session.low||session.short)
   async function record(outcome:WorkoutLog['outcome'], editingLog?:WorkoutLog, explicit?:WorkoutLog) {
-    if(write.current||(current.guarded&&outcome!=='stopped'))return
+    if(readOnly||write.current||(current.guarded&&outcome!=='stopped'))return
     const name=editingLog?.name??current.name??(outcome==='recovery_chosen'?'Recovery': 'Workout')
     const load=(outcome==='completed'||outcome==='modified')?parseLoad(session.load):null
     if(load===undefined&&!explicit){setError('Enter an optional load from 0 to 300 kg, or leave it empty.');return}
@@ -106,7 +110,7 @@ export function Fitness({date, today, days, logs, saveWorkout, removeWorkout, on
     finally{write.current=false;setPending(false)}
   }
   async function deleteLog(log:WorkoutLog){
-    if(write.current||log.outcome==='stopped')return
+    if(readOnly||write.current||log.outcome==='stopped')return
     write.current=true;setPending(true);setError('')
     try{await removeWorkout(log.id);setOpenedLogId(null);setConfirmDelete(false);setEditing(false);setFeedback('Workout record removed.')}
     catch{setError('Could not remove this record. It was not changed.')}
@@ -121,17 +125,18 @@ export function Fitness({date, today, days, logs, saveWorkout, removeWorkout, on
     return <section className="fit-feature"><div><p className="fit-kicker">{d===baseToday?'Today · ':''}{readable(d)} · {info.status}</p>{weekly?<h2>{label}</h2>:title(label)}
     <p>{info.guarded?'This session can’t be started or resumed.':info.guide?info.guide.length+' min · '+info.guide.movements.length+' movements':info.snapshot?info.snapshot.exercises.length+' exercises · Scheduled custom workout':info.entry?'Plan space for recovery.':'Choose a date or build an active week from Home.'}</p>
     <div className="fit-actions"><Primary onClick={()=>openDate(d)}>{choose(d)}</Primary>
-    {info.name&&!info.log&&!info.guarded&&info.guide&&<LinkButton onClick={()=>{openDate(d);setSession({...blankSession(),choice:'short'})}}>Adjust session</LinkButton>}</div></div>
+    {!readOnly&&info.name&&!info.log&&!info.guarded&&info.guide&&<LinkButton onClick={()=>{openDate(d);setSession({...blankSession(),choice:'short'})}}>Adjust session</LinkButton>}</div></div>
     <Photo key={kind} kind={kind} className={weekly?'fit-week-photo':'fit-portrait'}/>
     </section>
   }
   const previous=current.name?[...logs].filter(x=>x.date<date&&x.name===current.name&&x.outcome==='completed'&&x.loadKg!==null).sort((a,b)=>b.date.localeCompare(a.date))[0]:undefined
   const workoutName=current.name??'Recovery'
   function openComposer(existing?:CustomWorkout){
+    if(readOnly)return
     setCustomEditing(existing?.id??null);setCustomName(existing?.name??'');setCustomItems(existing?.exercises??[]);move('composer')
   }
   async function persistComposer() {
-    if(!saveCustomWorkouts||write.current)return
+    if(readOnly||!saveCustomWorkouts||write.current)return
     const name=customName.trim()
     if(!name||!customItems.length){setError('Name this workout and add at least one exercise.');return}
     if(customWorkouts.some(workout=>workout.id!==customEditing&&workout.name.toLowerCase()===name.toLowerCase())){setError('That name is already used by a saved workout.');return}
@@ -144,7 +149,7 @@ export function Fitness({date, today, days, logs, saveWorkout, removeWorkout, on
   const scheduleDays=days.filter(d=>d.date>baseToday&&!scheduledWorkouts.some(workout=>workout.date===d.date)&&!logs.some(log=>log.date===d.date)&&!isBlocked(d.date)).sort((a,b)=>a.date.localeCompare(b.date))
   async function placeCustom(){
     const saved=customWorkouts.find(item=>item.id===scheduleTarget?.id)
-    if(write.current||!scheduleCustom||!saved||!scheduleDays.some(d=>d.date===scheduleDate)){setError('Choose a future plan day without an actual record.');return}
+    if(readOnly||write.current||!scheduleCustom||!saved||!scheduleDays.some(d=>d.date===scheduleDate)){setError('Choose a future plan day without an actual record.');return}
     write.current=true;setPending(true);setError('');setFeedback('')
     try{await scheduleCustom(scheduleDate,saved);setScheduleTarget(null);setScheduleDate('');setFeedback('Workout scheduled for '+readable(scheduleDate)+'.')}
     catch{setError('Could not schedule this workout. The active plan was not confirmed changed.')}
@@ -160,7 +165,7 @@ export function Fitness({date, today, days, logs, saveWorkout, removeWorkout, on
     {hero(baseToday)}
     <section aria-label="Fitness collection" className="fit-list">
       <div><section><h2>Programme</h2><p>{days.length?'Active demo training plan':'No active weekly plan'}</p></section><LinkButton onClick={togglePlan}>View week</LinkButton></div>
-      {saveCustomWorkouts&&<div><section><h2>My workouts</h2><p>Reusable routines, separate from your plan</p></section><div className="fit-actions"><LinkButton onClick={()=>move('custom')}>Open collection</LinkButton><LinkButton onClick={()=>openComposer()}>Create workout</LinkButton></div></div>}
+      {!readOnly&&saveCustomWorkouts&&<div><section><h2>My workouts</h2><p>Reusable routines, separate from your plan</p></section><div className="fit-actions"><LinkButton onClick={()=>move('custom')}>Open collection</LinkButton><LinkButton onClick={()=>openComposer()}>Create workout</LinkButton></div></div>}
       <div><section><h2>Exercise library</h2><p>Movement reference and setup cues</p></section><LinkButton onClick={()=>move('library')}>Browse</LinkButton></div>
       <div><section><h2>Training history</h2><p>{logs.length?'Review your saved workout records':'No workout records yet'}</p></section><LinkButton onClick={()=>move('history')}>View history</LinkButton></div>
     </section>
@@ -185,27 +190,30 @@ export function Fitness({date, today, days, logs, saveWorkout, removeWorkout, on
     <section className="fit-compact workout-header"><div><p className="fit-kicker">{readable(date)} · {current.status}</p>{title(current.guarded?'Session stopped':current.name??'Rest and recovery.')}
     {activeGuide?<p>{session.short?activeGuide.shortLength:activeGuide.length} min · {activeGuide.movements.length} movements</p>:activeExercises?<p>{activeExercises.length} exercises</p>:null}</div>
     <Photo key={current.guarded?'recovery':/walk/i.test(workoutName)?'cardio':'strength'} kind={current.guarded?'recovery':/walk/i.test(workoutName)?'cardio':'strength'} className="fit-detail-photo workout-header-media"/></section>
-    {current.guarded?<section className="fit-stop" aria-label="Workout safety"><h2>Safety comes first.</h2><p>This session cannot be restarted or replaced. If you have a real emergency, contact local emergency services.</p>{retry.current?.outcome==='stopped'&&<Primary disabled={pending} onClick={()=>{if(retry.current)void record('stopped',undefined,retry.current)}}>Retry saving stop</Primary>}</section>:
+    {current.guarded?<section className="fit-stop" aria-label="Workout safety"><h2>Safety comes first.</h2><p>This session cannot be restarted or replaced. If you have a real emergency, contact local emergency services.</p>{!readOnly&&retry.current?.outcome==='stopped'&&<Primary disabled={pending} onClick={()=>{if(retry.current)void record('stopped',undefined,retry.current)}}>Retry saving stop</Primary>}</section>:
     current.log?<section><h2>Workout record</h2><p>{current.status} · {current.log.loadKg===null?'Load not recorded':current.log.loadKg+' kg recorded'}</p>
       {!!current.log.exercises?.length&&<ul>{current.log.exercises.map((e,i)=><li key={i}>{e.name} · {e.sets===null?'Sets not recorded':e.sets+' sets'} · {e.reps===null?'Reps not recorded':e.reps+' reps'} · {e.loadKg===null?'Load not recorded':e.loadKg+' kg'}</li>)}</ul>}
-      {editing?<form onSubmit={e=>{e.preventDefault();void record(current.log!.outcome,current.log)}}><label>Optional session load (kg)<input type="number" min="0" max="300" step="any" value={session.load} onChange={e=>revise({load:e.target.value})}/></label><Primary disabled={pending} onClick={()=>void record(current.log!.outcome,current.log)}>Save changes</Primary><LinkButton onClick={()=>setEditing(false)}>Cancel edit</LinkButton></form>:
+      {!readOnly&&(editing?<form onSubmit={e=>{e.preventDefault();void record(current.log!.outcome,current.log)}}><label>Optional session load (kg)<input type="number" min="0" max="300" step="any" value={session.load} onChange={e=>revise({load:e.target.value})}/></label><Primary disabled={pending} onClick={()=>void record(current.log!.outcome,current.log)}>Save changes</Primary><LinkButton onClick={()=>setEditing(false)}>Cancel edit</LinkButton></form>:
       <div className="fit-actions">{(current.log.outcome==='completed'||current.log.outcome==='modified')&&<LinkButton onClick={()=>{revise({load:current.log?.loadKg?.toString()??''});setEditing(true)}}>Edit recorded load</LinkButton>}
-      {!confirmDelete?<LinkButton onClick={()=>setConfirmDelete(true)}>Delete workout record</LinkButton>:<><Primary disabled={pending} onClick={()=>void deleteLog(current.log!)}>Confirm delete</Primary><LinkButton onClick={()=>setConfirmDelete(false)}>Cancel delete</LinkButton></>}</div>}</section>:
+      {!confirmDelete?<LinkButton onClick={()=>setConfirmDelete(true)}>Delete workout record</LinkButton>:<><Primary disabled={pending} onClick={()=>void deleteLog(current.log!)}>Confirm delete</Primary><LinkButton onClick={()=>setConfirmDelete(false)}>Cancel delete</LinkButton></>}</div>)}</section>:
     <>
       {activeGuide&&<><section className="fit-objective"><p>{activeGuide.focus}</p>{!!activeGuide.muscles.length&&<details><summary>{activeGuide.muscles.join(' · ')}</summary><p>These are example muscle groups. Illustrated anatomical references are pending review.</p></details>}</section>
       <section className="fit-list"><details><summary>Warm-up</summary><p>{activeGuide.warmup}</p></details><h2>Your exercises</h2><ol>{activeGuide.movements.map(m=><li key={m.id}><details><summary>{m.name} <span>{m.target}</span></summary><p>{m.cue}</p></details></li>)}</ol><details><summary>Cooldown</summary><p>Ease out of the session and note how it felt.</p></details></section></>}
       {activeExercises&&!activeGuide&&<section className="fit-list"><h2>Your exercises</h2><ol>{activeExercises.map((name,i)=><li key={i}>{name}</li>)}</ol><p>{customActive?'This is a saved routine, separate from your active plan.':'This is the exercise snapshot saved when this workout was scheduled.'}</p></section>}
-      {session.choice&&<section className="fit-note"><h2>{session.choice==='short'?'Shorter session':'Intentional recovery'}</h2><p>{session.choice==='short'?activeGuide?.shortLength+' minutes with easy warm-up and less work. No extra volume is added.':'Rest today without rescheduling or adding a make-up workout.'}</p><div className="fit-actions"><Primary disabled={pending} onClick={()=>session.choice==='short'?revise({short:true,choice:null}):void record('recovery_chosen')}>{session.choice==='short'?'Confirm shorter session':'Confirm rest'}</Primary><LinkButton onClick={()=>revise({choice:null})}>Decline change</LinkButton></div></section>}
-      {current.name&&<div className="fit-actions"><LinkButton onClick={()=>revise({low:!session.low})}>{session.low?'Update readiness: as planned':'Log low readiness'}</LinkButton>{activeGuide&&!session.short&&<LinkButton onClick={()=>revise({choice:'short'})}>Preview shorter session</LinkButton>}</div>}
-      {session.low&&!session.short&&<p role="status">Choose a shorter option, choose rest, or update readiness before starting.</p>}
-      <div className="fit-actions fit-bottom-action">{current.name&&<Primary disabled={!startAllowed} onClick={()=>{if(startAllowed)move('training')}}>Begin workout</Primary>}<LinkButton onClick={()=>revise({choice:'recovery'})}>Choose rest</LinkButton>{current.name&&<LinkButton disabled={pending} onClick={()=>void record('stopped')}>Safety stop</LinkButton>}</div>
+      {!readOnly&&session.choice&&<section className="fit-note"><h2>{session.choice==='short'?'Shorter session':'Intentional recovery'}</h2><p>{session.choice==='short'?activeGuide?.shortLength+' minutes with easy warm-up and less work. No extra volume is added.':'Rest today without rescheduling or adding a make-up workout.'}</p><div className="fit-actions"><Primary disabled={pending} onClick={()=>session.choice==='short'?revise({short:true,choice:null}):void record('recovery_chosen')}>{session.choice==='short'?'Confirm shorter session':'Confirm rest'}</Primary><LinkButton onClick={()=>revise({choice:null})}>Decline change</LinkButton></div></section>}
+      {!readOnly&&current.name&&<div className="fit-actions"><LinkButton onClick={()=>revise({low:!session.low})}>{session.low?'Update readiness: as planned':'Log low readiness'}</LinkButton>{activeGuide&&!session.short&&<LinkButton onClick={()=>revise({choice:'short'})}>Preview shorter session</LinkButton>}</div>}
+      {!readOnly&&session.low&&!session.short&&<p role="status">Choose a shorter option, choose rest, or update readiness before starting.</p>}
+      {!readOnly&&<div className="fit-actions fit-bottom-action">{current.name&&<Primary disabled={!startAllowed} onClick={()=>{if(startAllowed)move('training')}}>Begin workout</Primary>}<LinkButton onClick={()=>revise({choice:'recovery'})}>Choose rest</LinkButton>{current.name&&<LinkButton disabled={pending} onClick={()=>void record('stopped')}>Safety stop</LinkButton>}</div>}
     </>}
   </>}
-  {view==='training'&&<>
+  {view==='training'&&readOnly&&heading('Workout preview','detail')}
+  {view==='training'&&!readOnly&&<>
     {heading('In session','detail')}{title(workoutName)}
-    {current.guarded?<section className="fit-stop"><h2>Session stopped.</h2><p>Restart and completion are unavailable.</p>{retry.current?.outcome==='stopped'&&<Primary disabled={pending} onClick={()=>{if(retry.current)void record('stopped',undefined,retry.current)}}>Retry saving stop</Primary>}</section>:
+    {current.guarded?<section className="fit-stop"><h2>Session stopped.</h2><p>Restart and completion are unavailable.</p>{!readOnly&&retry.current?.outcome==='stopped'&&<Primary disabled={pending} onClick={()=>{if(retry.current)void record('stopped',undefined,retry.current)}}>Retry saving stop</Primary>}</section>:
     <>
-      {activeGuide&&(()=>{const movements=session.short?activeGuide.movements.slice(0,1):activeGuide.movements;const movement=movements[session.step];return movement&&<section className="fit-list"><p className="fit-kicker">Exercise {session.step+1} of {movements.length}</p><h2>{movement.name}</h2><p>{session.short?'Shortened session · do less work':movement.target}</p><p>{movement.cue}</p><p className="fit-legend">Quick checks are temporary. Record exercise details only when you want them saved.</p><div className="fit-actions"><LinkButton onClick={()=>revise({states:{...session.states,[movement.id]:'done'}})}>Check off exercise</LinkButton><LinkButton onClick={()=>revise({states:{...session.states,[movement.id]:'skipped'}})}>Skip exercise</LinkButton></div><p role="status">{session.states[movement.id]==='done'?'Exercise checked off.':session.states[movement.id]==='skipped'?'Exercise skipped.':''}</p><details><summary>Record exercise details</summary><div className="fit-actions">{(['sets','reps','loadKg'] as const).map(field=>{const entry=session.actuals[movement.id]??{name:movement.name,sets:'',reps:'',loadKg:''};return <label key={field}>{field==='sets'?'Actual sets':field==='reps'?'Actual reps':'Actual load (kg)'}<input type="number" min="0" max={field==='loadKg'?300:999} step={field==='loadKg'?'any':'1'} value={entry[field]} onChange={e=>revise({actuals:{...session.actuals,[movement.id]:{...entry,[field]:e.target.value}}})}/></label>})}</div></details><div className="fit-actions"><LinkButton disabled={!session.step} onClick={()=>revise({step:session.step-1})}>Previous exercise</LinkButton><LinkButton disabled={session.step>=movements.length-1} onClick={()=>revise({step:session.step+1})}>Next exercise</LinkButton></div></section>})()}
+      {activeGuide&&(()=>{const movements=session.short?activeGuide.movements.slice(0,1):activeGuide.movements;const movement=movements[session.step];const previousMovement=movement&&!session.short?previousExerciseActual(logs,date,workoutName,movement.name):undefined;return movement&&<section className="fit-list"><p className="fit-kicker">Exercise {session.step+1} of {movements.length}</p><h2>{movement.name}</h2><p>{session.short?'Shortened session · do less work':movement.target}</p><p>{movement.cue}</p><p className="fit-legend">Quick checks are temporary. Record exercise details only when you want them saved.</p><div className="fit-actions"><LinkButton onClick={()=>revise({states:{...session.states,[movement.id]:'done'}})}>Check off exercise</LinkButton><LinkButton onClick={()=>revise({states:{...session.states,[movement.id]:'skipped'}})}>Skip exercise</LinkButton></div><p role="status">{session.states[movement.id]==='done'?'Exercise checked off.':session.states[movement.id]==='skipped'?'Exercise skipped.':''}</p><details><summary>Record exercise details</summary>
+      {previousMovement&&<div><p>Last comparable entry: {actualSummary(previousMovement.actual)} on {readable(previousMovement.date)}.</p><LinkButton onClick={()=>{const {actual}=previousMovement;revise({actuals:{...session.actuals,[movement.id]:{name:movement.name,sets:actual.sets?.toString()??'',reps:actual.reps?.toString()??'',loadKg:actual.loadKg?.toString()??''}}})}}>Copy previous values into this entry</LinkButton><p className="fit-legend">Check these values before finishing. They are only saved once you finish the workout.</p></div>}
+      <div className="fit-actions">{(['sets','reps','loadKg'] as const).map(field=>{const entry=session.actuals[movement.id]??{name:movement.name,sets:'',reps:'',loadKg:''};return <label key={field}>{field==='sets'?'Actual sets':field==='reps'?'Actual reps':'Actual load (kg)'}<input type="number" min="0" max={field==='loadKg'?300:999} step={field==='loadKg'?'any':'1'} value={entry[field]} onChange={e=>revise({actuals:{...session.actuals,[movement.id]:{...entry,[field]:e.target.value}}})}/></label>})}</div></details><div className="fit-actions"><LinkButton disabled={!session.step} onClick={()=>revise({step:session.step-1})}>Previous exercise</LinkButton><LinkButton disabled={session.step>=movements.length-1} onClick={()=>revise({step:session.step+1})}>Next exercise</LinkButton></div></section>})()}
       {activeExercises&&!activeGuide&&<section className="fit-list"><h2>Exercise sequence</h2><ol>{activeExercises.map((name,i)=><li key={i}>{name}</li>)}</ol></section>}
       <section className="fit-list"><label>Optional session load (kg)<input type="number" min="0" max="300" step="any" value={session.load} onChange={e=>revise({load:e.target.value})}/></label>
       {previous&&<p>Previous same workout: {previous.loadKg} kg on {readable(previous.date)}. <LinkButton onClick={()=>revise({load:String(previous.loadKg)})}>Use previous load</LinkButton></p>}</section>
@@ -213,8 +221,10 @@ export function Fitness({date, today, days, logs, saveWorkout, removeWorkout, on
     </>}
   </>}
   {view==='history'&&<>{heading('Training history')}{title('Training history.')}{logs.length?<section className="fit-list">{[...logs].reverse().map(log=><div key={log.id}><section><h2>{log.name}</h2><p>{readable(log.date)} · {logStatus(log,false,false)}</p></section><LinkButton onClick={()=>openDate(log.date,'detail',log.id)}>View record</LinkButton></div>)}</section>:<p>No workouts recorded yet.</p>}</>}
-  {view==='custom'&&<>{heading('Workout collection')}{title('My workouts.')}<p>Saved routines are reusable and separate from your active plan.</p><Primary onClick={()=>openComposer()}>Create workout</Primary><section className="fit-list">{!customWorkouts.length?<p>No custom workouts saved yet.</p>:customWorkouts.map(workout=><div key={workout.id}><section><h2>{workout.name}</h2><p>{workout.exercises.length} exercises</p></section><div className="fit-actions"><LinkButton onClick={()=>openCustom(workout)}>View workout</LinkButton><LinkButton onClick={()=>openComposer(workout)}>Edit workout</LinkButton>{scheduleCustom&&<LinkButton onClick={()=>{setScheduleTarget(workout);setScheduleDate(scheduleDays[0]?.date??'');setError('')}}>Schedule workout</LinkButton>}</div></div>)}</section>{scheduleTarget&&<section className="fit-note" aria-label="Schedule custom workout"><h2>Schedule {scheduleTarget.name}</h2>{scheduleDays.length?<><label>Future workout day<select value={scheduleDate} onChange={e=>setScheduleDate(e.target.value)}>{scheduleDays.map(day=><option key={day.date} value={day.date}>{readable(day.date)} · {day.workout??'Rest day'}</option>)}</select></label><p>This replaces the session planned for the selected day; past workout records stay unchanged.</p><Primary disabled={pending} onClick={()=>void placeCustom()}>Confirm schedule</Primary> </>:<p>No future plan day without a workout record is available.</p>}<LinkButton disabled={pending} onClick={()=>setScheduleTarget(null)}>Cancel scheduling</LinkButton></section>}</>}
-  {view==='composer'&&<>{heading('Workout composer')}{title(customEditing?'Edit workout.':'Create workout.')}<form className="fit-list" onSubmit={e=>{e.preventDefault();void persistComposer()}}><label>Workout name<input value={customName} maxLength={80} onChange={e=>setCustomName(e.target.value)} /></label><ol>{customItems.map((item,i)=><li key={i}>{item} <LinkButton onClick={()=>setCustomItems(items=>items.filter((_,n)=>n!==i))}>Remove {item}</LinkButton></li>)}</ol><label>Add an exercise<select value={customPick} onChange={e=>setCustomPick(e.target.value)}>{['Chair squat','Band row','Easy walk'].map(x=><option key={x}>{x}</option>)}</select></label><div className="fit-actions"><LinkButton disabled={customItems.length>=12} onClick={()=>setCustomItems(items=>[...items,customPick])}>Add exercise</LinkButton><Primary disabled={pending} onClick={()=>void persistComposer()}>Save workout</Primary><LinkButton onClick={()=>move('custom')}>Cancel</LinkButton></div></form></>}
+  {view==='custom'&&readOnly&&heading('Workout collection')}
+  {view==='custom'&&!readOnly&&<>{heading('Workout collection')}{title('My workouts.')}<p>Saved routines are reusable and separate from your active plan.</p><Primary onClick={()=>openComposer()}>Create workout</Primary><section className="fit-list">{!customWorkouts.length?<p>No custom workouts saved yet.</p>:customWorkouts.map(workout=><div key={workout.id}><section><h2>{workout.name}</h2><p>{workout.exercises.length} exercises</p></section><div className="fit-actions"><LinkButton onClick={()=>openCustom(workout)}>View workout</LinkButton><LinkButton onClick={()=>openComposer(workout)}>Edit workout</LinkButton>{scheduleCustom&&<LinkButton onClick={()=>{setScheduleTarget(workout);setScheduleDate(scheduleDays[0]?.date??'');setError('')}}>Schedule workout</LinkButton>}</div></div>)}</section>{scheduleTarget&&<section className="fit-note" aria-label="Schedule custom workout"><h2>Schedule {scheduleTarget.name}</h2>{scheduleDays.length?<><label>Future workout day<select value={scheduleDate} onChange={e=>setScheduleDate(e.target.value)}>{scheduleDays.map(day=><option key={day.date} value={day.date}>{readable(day.date)} · {day.workout??'Rest day'}</option>)}</select></label><p>This replaces the session planned for the selected day; past workout records stay unchanged.</p><Primary disabled={pending} onClick={()=>void placeCustom()}>Confirm schedule</Primary> </>:<p>No future plan day without a workout record is available.</p>}<LinkButton disabled={pending} onClick={()=>setScheduleTarget(null)}>Cancel scheduling</LinkButton></section>}</>}
+  {view==='composer'&&readOnly&&heading('Workout composer')}
+  {view==='composer'&&!readOnly&&<>{heading('Workout composer')}{title(customEditing?'Edit workout.':'Create workout.')}<form className="fit-list" onSubmit={e=>{e.preventDefault();void persistComposer()}}><label>Workout name<input value={customName} maxLength={80} onChange={e=>setCustomName(e.target.value)} /></label><ol>{customItems.map((item,i)=><li key={i}>{item} <LinkButton onClick={()=>setCustomItems(items=>items.filter((_,n)=>n!==i))}>Remove {item}</LinkButton></li>)}</ol><label>Add an exercise<select value={customPick} onChange={e=>setCustomPick(e.target.value)}>{['Chair squat','Band row','Easy walk'].map(x=><option key={x}>{x}</option>)}</select></label><div className="fit-actions"><LinkButton disabled={customItems.length>=12} onClick={()=>setCustomItems(items=>[...items,customPick])}>Add exercise</LinkButton><Primary disabled={pending} onClick={()=>void persistComposer()}>Save workout</Primary><LinkButton onClick={()=>move('custom')}>Cancel</LinkButton></div></form></>}
   {view==='library'&&<>{heading('Movement reference')}{title('Exercise library.')}<p>Editorial photographs are not instructions. Reviewed posture illustrations are not yet available.</p><section className="fit-list">{[...guideFor('Studio strength')!.movements,...guideFor('Walk')!.movements].map(m=><details key={m.id}><summary>{m.name}</summary><p>{m.cue}</p></details>)}</section></>}
   </div>
 }

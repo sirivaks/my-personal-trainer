@@ -65,3 +65,20 @@ export function stopBlocks(log: WorkoutLog|undefined, stopPending:boolean){
 export function sessionOutcome(short:boolean, movementStates:Record<string,'done'|'skipped'>):WorkoutLog['outcome']{
   return short||Object.values(movementStates).includes('skipped')?'modified':'completed'
 }
+
+/** Historical values are a reference, never a prescription or a saved actual. */
+export function previousExerciseActual(logs:WorkoutLog[], date:string, workoutName:string, exerciseName:string) {
+  const compare=(value:string)=>value.trim().toLowerCase()
+  const candidates=logs
+    .filter(log=>log.date<date&&log.outcome==='completed'&&compare(log.name)===compare(workoutName))
+    .sort((a,b)=>b.date.localeCompare(a.date))
+  for(const candidate of candidates) {
+    // If more than one session was logged on this date, there is no reliable tie-breaker.
+    if(candidates.filter(other=>other.date===candidate.date).length!==1)continue
+    const entries=candidate.exercises?.filter(exercise=>compare(exercise.name)===compare(exerciseName))
+    if(entries?.length!==1)continue
+    const actual=entries[0]
+    if(actual.sets!==null||actual.reps!==null||actual.loadKg!==null)return {date:candidate.date,actual}
+  }
+  return undefined
+}
