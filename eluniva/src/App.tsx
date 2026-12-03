@@ -3,6 +3,7 @@ import {DEMO_ACCOUNTS,DEMO_DATE,total,type Account,type Snapshot} from './domain
 import type {Repository} from './data/repository';
 import {Fitness} from './features/fitness/Fitness';
 import {Nutrition, StepsEntry} from './features/logging';
+import {BottomNavigation} from './components/BottomNavigation';
 const routes=['Home','Fitness','Nutrition','Progress','More'] as const;
 type Route=typeof routes[number];
 const routeNow=():Route=>routes.find(r=>r.toLowerCase()===window.location.hash.slice(1))??'Home';
@@ -54,11 +55,11 @@ export function App({repo}:{repo:Repository}){
  if(initial)return <main><h1>Eluniva</h1><p role="status">Opening your journal…</p></main>;
  if(account)return <Journal key={account.id} account={account} repo={repo} signOut={signOut} sessionError={error}/>;
  const onSubmit=(e:FormEvent<HTMLFormElement>)=>{e.preventDefault();const data=new FormData(e.currentTarget);void signIn(String(data.get('email')),String(data.get('password')));};
- return <div className="sign-page"><header><Wordmark/><div className="el-masthead"><span>The daily journal</span><span>Development</span></div></header><main>
+ return <div className="sign-page"><header><Wordmark/><div className="el-masthead"><span>The daily journal</span><span>Demo mode</span></div></header><main>
   <section className="el-hero">
    <p className="el-kicker">Move · Nourish · Reflect</p>
    <h1>Room for a good day.</h1>
-   <p>Synthetic development workspace. Do not enter personal health information.</p>
+   <p>Explore with fictional entries only. Do not enter personal health information.</p>
    <EditorialPhoto/>
    {error&&<p role="alert">{error}</p>}
    {repo.mode==='local'?<div className="row">{DEMO_ACCOUNTS.map(a=><button key={a.id} disabled={pending} onClick={()=>void signIn(a.id)}>Enter as {a.name}</button>)}</div>
@@ -129,11 +130,11 @@ function Journal({account,repo,signOut,sessionError}:{account:Account;repo:Repos
  const effectiveDays=snapshot?.days.map(d=>{const scheduled=snapshot.scheduled.find(w=>w.date===d.date);return scheduled?{...d,workout:scheduled.name}:d;})??[];
  const current=effectiveDays.find(d=>d.date===date);
  const steps=snapshot?.steps.find(r=>r.date===date)??null;
- return <>
+ return <div className="el-journal-shell">
   <a className="skip" href="#journal" onClick={e=>{e.preventDefault();document.getElementById('journal')?.focus();}}>Skip to content</a>
   <header><div className="utility"><Wordmark/>{!repo.readOnly&&<button className="el-quick" aria-expanded={quick} aria-controls="quick-entry" onClick={()=>setQuick(!quick)}>Quick log</button>}</div>
-   <div className="el-masthead"><span>{route==='Home'?'Daily journal':route}</span><label>Journal date <input type="date" aria-label="Journal date" value={date} onChange={e=>canDate(e.target.value)}/></label></div>
-   <p className="tag">Synthetic records only · {repo.mode==='local'?'Saved in this browser':repo.mode==='sheets'?(repo.readOnly?'Private Google Sheets · read only':'Private Google Sheets · synthetic write test'):'Local Supabase'} · {account.name}</p>
+   <div className="el-masthead"><span>{route==='Home'?'Daily journal':route}</span><div className="el-date-field"><label htmlFor="journal-date">Journal date</label><input id="journal-date" type="date" value={date} onChange={e=>canDate(e.target.value)}/></div></div>
+   <p className="el-demo-mode"><strong>Demo mode</strong> <span>Use fictional entries only.</span></p>
   </header>
   <main id="journal" tabIndex={-1}>
    {quick&&<section id="quick-entry" className="el-log-panel" aria-label="Quick log"><StepsEntry key={date} date={date} steps={steps} saveSteps={log=>save('steps',log)}/><button className="el-link" onClick={()=>go('Nutrition')}>Open meal journal</button></section>}
@@ -146,8 +147,8 @@ function Journal({account,repo,signOut,sessionError}:{account:Account;repo:Repos
    {snapshot&&route==='Progress'&&<Progress snapshot={snapshot}/>}
    {route==='More'&&<section className="el-section"><h1>More</h1><p>Signed in as {account.name}.</p><p>{repo.mode==='local'?'These fictional entries are stored only in this browser.':repo.mode==='sheets'?(repo.readOnly?'Only the private synthetic workbook is connected; nothing is written to it from these screens.':'Save, edit and delete only fictional test records here. Deleted entries disappear from Eluniva but remain in the workbook history.'):'This review uses a local database. Do not enter personal records.'}</p>{repo.exportRecords&&<div><button disabled={!snapshot} onClick={async()=>{try{setExportError(false);const data=await repo.exportRecords?.(account.id);const url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='eluniva-synthetic-export.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}catch{setExportError(true);}}}>Export synthetic records</button>{exportError&&<p role="alert">Export could not be verified.</p>}</div>}<button disabled={leaving} onClick={async()=>{if(activeWrite.current){return;}setLeaving(true);await signOut();if(mounted.current)setLeaving(false);}}>{repo.mode==='sheets'?'Disconnect Google Sheets':'Sign out'}</button></section>}
   </main>
-  <nav aria-label="Main navigation"><div className="row">{routes.map(r=><button type="button" key={r} aria-current={route===r?'page':undefined} onClick={()=>go(r)}>{r}</button>)}</div></nav>
- </>;
+  <BottomNavigation items={routes.map(label=>({label}))} current={route} onSelect={go}/>
+ </div>;
 }
 function Home({date,current,snapshot,go,blocked}:{blocked:boolean;date:string;current?:Snapshot['days'][number];snapshot:Snapshot;go:(r:Route,v?:'atelier'|'week'|'detail')=>void}){
  const meals=snapshot.meals.filter(r=>r.date===date), work=snapshot.workouts.find(r=>r.date===date);

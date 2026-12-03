@@ -288,3 +288,24 @@ test('@writes an expired grant clears records and never accepts a subsequent mut
  expect(mock.appendRows).toHaveLength(0);
  await tokenIsAbsent(page);
 });
+
+test('@writes blocks saving when a previously private workbook is shared',async({page,context})=>{
+ const permissions:Options={writes:true,shared:false};
+ const mock=await setup(context,permissions);
+ await page.goto('/');
+ await connect(page).click();
+ await create(page).click();
+ await expect(page.getByRole('navigation',{name:'Main navigation'})).toBeVisible();
+ await goNutrition(page);
+ await page.getByLabel(/^Meal for/).fill('Unsaved fictional lunch');
+ permissions.shared=true;
+ const beforeSave=mock.external.length;
+ await act(page,'Log meal').click();
+ await expect(connect(page)).toBeVisible();
+ await expect(page.getByRole('navigation',{name:'Main navigation'})).toHaveCount(0);
+ const attempts=mock.external.slice(beforeSave);
+ expect(attempts.some(r=>r.url.host==='www.googleapis.com'&&r.url.pathname.includes('/drive/v3/files/'))).toBe(true);
+ expect(attempts.some(r=>r.url.host==='sheets.googleapis.com')).toBe(false);
+ expect(mock.appendRows).toHaveLength(0);
+ await tokenIsAbsent(page);
+});

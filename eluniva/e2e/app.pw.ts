@@ -154,3 +154,83 @@ test('history corrections keep the same workout and preserve unknown values and 
   await expect(page.getByText(/4 sets · Reps not recorded · 0 kg/)).toBeVisible()
   expect(await stored()).toEqual([{...original,exercises:[{name:original.exercises[0].name,sets:4,reps:null,loadKg:0}]}])
 })
+
+test('mobile navigation stays reachable and leaves the final journal action unobscured', async ({page}) => {
+  const routes = ['Home', 'Fitness', 'Nutrition', 'Progress', 'More'];
+  await page.goto('/');
+  await enter(page,'Rowan');
+  const nav=page.getByRole('navigation',{name:'Main navigation'});
+  const shell=page.locator('.el-journal-shell');
+  for (const [width, scale, inset] of [[390,100,34],[320,100,0],[320,200,34]]) {
+    await page.setViewportSize({width,height:700});
+    await page.evaluate(size => {document.documentElement.style.fontSize=size+'%';},scale);
+    await shell.evaluate((el,size)=>(el as HTMLElement).style.setProperty('--el-safe-bottom',size+'px'),inset);
+    expect(await nav.evaluate(el=>Number.parseFloat(getComputedStyle(el).paddingBottom))).toBeGreaterThanOrEqual(inset);
+    for (const route of routes) {
+      await nav.getByRole('button',{name:route,exact:true}).click();
+      await expect(nav.locator('[aria-current="page"]')).toHaveCount(1);
+      await expect(nav.getByRole('button',{name:route,exact:true})).toHaveAttribute('aria-current','page');
+      const targets=await nav.getByRole('button').evaluateAll(nodes=>nodes.map(el=>{
+        const rect=el.getBoundingClientRect();
+        return {left:rect.left,right:rect.right,width:rect.width,height:rect.height};
+      }));
+      expect(targets).toHaveLength(5);
+      for(const rect of targets){
+        expect(rect.width).toBeGreaterThanOrEqual(44);
+        expect(rect.height).toBeGreaterThanOrEqual(44);
+        expect(rect.left).toBeGreaterThanOrEqual(-1);
+        expect(rect.right).toBeLessThanOrEqual(width+1);
+      }
+    }
+    await nav.getByRole('button',{name:'Home',exact:true}).click();
+    const lastAction=page.locator('main').getByRole('button',{name:'Open meal journal',exact:true});
+    await expect(lastAction).toBeVisible();
+    const navTop=(await nav.boundingBox())!.y;
+    await page.evaluate(()=>window.scrollTo(0,document.documentElement.scrollHeight));
+    await expect.poll(async()=>Math.abs((await nav.boundingBox())!.y-navTop)).toBeLessThanOrEqual(1);
+    const navBounds=(await nav.boundingBox())!;
+    const actionBounds=(await lastAction.boundingBox())!;
+    expect(await page.evaluate(()=>scrollY)).toBeGreaterThan(0);
+    expect(navBounds.y+navBounds.height).toBeCloseTo(700,0);
+    expect(actionBounds.y+actionBounds.height).toBeLessThanOrEqual(navBounds.y-2);
+    await lastAction.click({trial:true});
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width+1);
+  }
+});
+
+test('mobile date is keyboard-reachable; aligned metrics and demo records retain their date', async ({page}) => {
+  await page.setViewportSize({width:320,height:750});
+  await page.goto('/');
+  await enter(page,'Rowan');
+  await expect(page.locator('header')).toContainText(/demo mode/i);
+  await expect(page.locator('header')).toContainText(/fictional/i);
+  await expect(page.locator('header')).not.toContainText(/saved in this browser|private google sheets/i);
+  const nav=page.getByRole('navigation',{name:'Main navigation'});
+  const date=page.getByLabel('Journal date',{exact:true});
+  await expect(date).toHaveAttribute('type','date');
+  await page.reload();
+  await date.waitFor();
+  for(let i=0;i<10;i++){
+    await page.keyboard.press('Tab');
+    if(await date.evaluate(el=>el===document.activeElement))break;
+  }
+  await expect(date).toBeFocused();
+  await date.fill('2026-12-09');
+  await expect(date).toHaveValue('2026-12-09');
+  await steps(page,'6142');
+  const metrics=page.locator('.el-metrics');
+  const metricBoxes=await metrics.locator(':scope > div').evaluateAll(cells=>cells.map(cell=>{
+    const bounds=(query:string)=>cell.querySelector(query)!.getBoundingClientRect();
+    return {colTop:cell.getBoundingClientRect().top,labelBottom:bounds('dt').bottom,valueTop:bounds('.el-metric-value').top};
+  }));
+  expect(metricBoxes).toHaveLength(3);
+  expect(Math.max(...metricBoxes.map(m=>m.colTop))-Math.min(...metricBoxes.map(m=>m.colTop))).toBeLessThanOrEqual(1);
+  expect(Math.max(...metricBoxes.map(m=>m.valueTop))-Math.min(...metricBoxes.map(m=>m.valueTop))).toBeLessThanOrEqual(1);
+  for(const m of metricBoxes)expect(m.labelBottom).toBeLessThanOrEqual(m.valueTop);
+  await date.fill('2026-12-07');
+  await expect(metrics).not.toContainText(/6,?142/);
+  await page.reload();
+  await expect(nav.getByRole('button',{name:'Home',exact:true})).toHaveAttribute('aria-current','page');
+  await date.fill('2026-12-09');
+  await expect(metrics).toContainText(/6,?142/);
+});

@@ -1,16 +1,38 @@
 .wordmark-dot{color:var(--el-clay,#85452e)}
-.el-masthead label{display:flex;align-items:center;gap:.4rem;flex-wrap:wrap;justify-content:flex-end}
+.el-masthead .el-date-field{display:flex;align-items:center;gap:.4rem;flex-wrap:wrap}
 .el-masthead input{width:auto;max-width:100%;min-height:44px}
 .utility{flex-wrap:wrap}
-nav .row button{min-width:0;overflow-wrap:anywhere;line-height:1.16}
-#journal{padding-bottom:calc(7rem + env(safe-area-inset-bottom))}
-#journal :is(button,input,select,a){scroll-margin-block-end:calc(6rem + env(safe-area-inset-bottom))}
+.el-bottom-nav{
+ z-index:2;
+ padding-inline:max(2px,env(safe-area-inset-left,0px)) max(2px,env(safe-area-inset-right,0px));
+ padding-block-end:calc(8px + var(--el-safe-bottom,env(safe-area-inset-bottom,0px)));
+}
+.el-bottom-nav .row button{min-inline-size:0;min-block-size:44px;overflow-wrap:anywhere;line-height:1.16}
+.el-bottom-nav-icon{display:grid;place-items:center;margin-block-end:.2em;pointer-events:none}
+.el-bottom-nav button:focus-visible{outline-offset:-3px}
+.el-journal-shell{--el-nav-height:calc(6rem + var(--el-safe-bottom,env(safe-area-inset-bottom,0px)))}
+.el-journal-shell > :is(header,main){
+ padding-inline:max(var(--el-gutter),env(safe-area-inset-left,0px)) max(var(--el-gutter),env(safe-area-inset-right,0px));
+}
+.el-journal-shell > header{padding-block-start:calc(20px + env(safe-area-inset-top,0px))}
+.el-journal-shell > .skip:focus{z-index:3}
+#journal{padding-block-end:calc(var(--el-nav-height) + 1rem)}
+#journal :is(button,input,select,textarea,a){scroll-margin-block-end:calc(var(--el-nav-height) + .75rem)}
+.el-demo-mode{margin:.4rem 0;font-size:.75rem;color:var(--el-muted)}
+.el-demo-mode strong{font-weight:650}
+.el-demo-mode span{margin-inline-start:.25rem}
+.el-metrics dt{line-height:1.25;min-block-size:2.5em;overflow-wrap:anywhere}
+.el-metric-value{font-variant-numeric:lining-nums tabular-nums;overflow-wrap:anywhere}
+@supports (grid-template-rows:subgrid){
+ .el-metrics{grid-template-rows:auto auto;row-gap:0}
+ .el-metrics > div{display:grid;grid-template-rows:subgrid;grid-row:span 2}
+ .el-metrics dt{min-block-size:0}
+}
 .sign-page main{padding-bottom:3rem}
 .sign-page .el-hero{max-width:680px;margin-inline:auto}
 .sign-page .el-image,.el-image{background:#ebdfd0}
 .el-masthead{flex-wrap:wrap}
 .el-masthead>*{min-width:0;max-width:100%;overflow-wrap:anywhere}
-.el-masthead label{justify-content:flex-start}
 .el-masthead input{min-width:0;max-inline-size:100%}
 .el-agenda li{grid-template-columns:minmax(0,5.4rem) minmax(0,1fr)}
 .el-agenda li>*{overflow-wrap:anywhere}
