@@ -1,8 +1,9 @@
+import { datedProgramme, syntheticActivation } from '../domain/programmes';
 import { demoDays, type Snapshot } from '../domain/models';
 import {
   cleanSheetsRow, decodeSheets, entryKey, sameSheetsRow, sheetsEntityId,
   SheetsError, SHEETS_HEADER, SHEETS_MAX_EVENTS, SHEETS_TAB, SHEETS_VERSION,
-  validSheetsSubject, type SheetsMutationKind, type SheetsRow,
+  validSheetsSubject, SHEETS_PROGRAMME_ID, type SheetsMutationKind, type SheetsRow, type SheetsSnapshot,
 } from './sheetsCodec';
 
 export { SHEETS_HEADER, SHEETS_TAB, SheetsError } from './sheetsCodec';
@@ -25,13 +26,14 @@ type Options = {
 };
 type Decoded = ReturnType<typeof decodeSheets>;
 type TrackedLedger = { context: SheetsContext; ledger: Decoded };
-type ExportedSnapshot = { schemaVersion: 1; exportedAt: string; records: Snapshot };
+type ExportedSnapshot = { schemaVersion: 1; exportedAt: string; records: SheetsSnapshot };
 const MAX_BYTES = 2_000_000;
 const title = "'" + SHEETS_TAB + "'";
 
 export interface GoogleSheetsStore {
   readonly writeEnabled: boolean;
-  read(subject: string): Promise<Snapshot>;
+  read(subject: string): Promise<SheetsSnapshot>;
+  activateProgramme(subject: string): Promise<SheetsSnapshot>;
   save<K extends SheetsMutationKind>(subject: string,kind: K,row: Snapshot[K][number]): Promise<void>;
   remove(subject: string,kind: SheetsMutationKind,id: string): Promise<void>;
   exportSnapshot(subject: string): Promise<ExportedSnapshot>;
@@ -48,7 +50,7 @@ export function sheetsFixtureRows(subject: string): (string | number)[][] {
   ];
 }
 
-function snapshotCopy(snapshot: Snapshot): Snapshot {
+function snapshotCopy(snapshot: SheetsSnapshot): SheetsSnapshot {
   return structuredClone(snapshot);
 }
 async function operationId(content: string) {
@@ -139,7 +141,7 @@ export function makeGoogleSheetsStore(options: Options): GoogleSheetsStore {
     return true;
   }
 
-  async function read(subject: string): Promise<Snapshot> {
+  async function read(subject: string): Promise<SheetsSnapshot> {
     const context = current(subject);
     const ledger = await fetchLedger(context);
     assertActive(context);
@@ -147,7 +149,16 @@ export function makeGoogleSheetsStore(options: Options): GoogleSheetsStore {
     return snapshotCopy(ledger.snapshot);
   }
 
-  function assertChange(kind: SheetsMutationKind,row: SheetsRow | null,old: SheetsRow | null | undefined,snapshot: Snapshot): void {
+  function assertChange(kind: SheetsMutationKind | 'programme',row: SheetsRow | null,old: SheetsRow | null | undefined,ledger: Decoded): void {
+    const {snapshot}=ledger;
+    if (kind==='programme') {
+      if (old || !row || snapshot.programme) throw new SheetsError('conflict');
+      const dates = new Set(snapshot.days.map(day=>day.date));
+      for (const event of ledger.events.values()) {
+        if ((event.kind==='workouts'||event.kind==='scheduled') && event.payload && 'date' in event.payload) dates.add(event.payload.date);
+      }
+      if (datedProgramme(syntheticActivation).some(day=>dates.has(day.date))) throw new SheetsError('conflict');
+    }
     if (old && row && 'date' in old && 'date' in row && old.date !== row.date) throw new SheetsError('conflict');
     if (kind==='workouts') {
       const before = old as Snapshot['workouts'][number] | null | undefined;
@@ -169,7 +180,7 @@ export function makeGoogleSheetsStore(options: Options): GoogleSheetsStore {
     }
   }
 
-  async function mutate(context: SheetsContext,kind: SheetsMutationKind,id: string,row: SheetsRow | null): Promise<void> {
+  async function mutate(context: SheetsContext,kind: SheetsMutationKind | 'programme',id: string,row: SheetsRow | null): Promise<void> {
     assertActive(context);
     if (invalidContexts.has(context)) throw new SheetsError('session');
     const baseline = tracked?.context === context ? tracked.ledger : null;
@@ -179,7 +190,7 @@ export function makeGoogleSheetsStore(options: Options): GoogleSheetsStore {
     const prior = latest.entries.get(key);
     if (!ledgerUnchanged(baseline,latest)) { clearTracked(context); throw new SheetsError('conflict'); }
     if (sameSheetsRow(prior?.row ?? null,row)) { tracked = {context,ledger:latest}; return; }
-    assertChange(kind,row,prior?.row,latest.snapshot);
+    assertChange(kind,row,prior?.row,latest);
     if (latest.events.size >= SHEETS_MAX_EVENTS) throw new SheetsError('schema');
     const base = prior?.revision ?? 0;
     const action = row === null ? 'delete' : 'save';
@@ -210,7 +221,7 @@ export function makeGoogleSheetsStore(options: Options): GoogleSheetsStore {
     tracked = {context,ledger:after};
   }
 
-  function enqueue(subject: string,kind: SheetsMutationKind,id: string,row: SheetsRow | null): Promise<void> {
+  function enqueue(subject: string,kind: SheetsMutationKind | 'programme',id: string,row: SheetsRow | null): Promise<void> {
     if (!writeEnabled) return Promise.reject(new SheetsError('read-only'));
     const context = current(subject);
     const job = pending.then(()=>mutate(context,kind,id,row));
@@ -221,6 +232,16 @@ export function makeGoogleSheetsStore(options: Options): GoogleSheetsStore {
   return {
     writeEnabled,
     read,
+    activateProgramme:async subject => {
+      if (!writeEnabled) throw new SheetsError('read-only');
+      const row = cleanSheetsRow('programme',{ id:SHEETS_PROGRAMME_ID,...syntheticActivation });
+      await enqueue(subject,'programme',row.id,row);
+      const context = current(subject);
+      // The mutation already validated the readback. Return that result without
+      // an extra request that could turn a confirmed save into spurious failure.
+      if (tracked?.context !== context) throw new SheetsError('session');
+      return snapshotCopy(tracked.ledger.snapshot);
+    },
     exportSnapshot:async subject => ({schemaVersion:1, exportedAt:new Date().toISOString(), records:snapshotCopy((await fetchLedger(current(subject))).snapshot)}),
     save:async (subject,kind,row) => {
       if (!writeEnabled) throw new SheetsError('read-only');

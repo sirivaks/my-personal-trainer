@@ -86,7 +86,7 @@ function makeSupabase(url:string,key:string):Repository {
    let fields:BackendRow;
    switch(kind){
    case 'workouts':{const r=row as WorkoutLog;fields={local_date:r.date,workout_name:r.name,outcome:r.outcome,load_kg:r.loadKg,exercises:r.exercises??[]};break;}
-   case 'meals':{const r=row as MealLog;if(r.mealSlot!==undefined)throw new Error('Meal categories are not supported in the local Supabase adapter.');fields={local_date:r.date,meal_name:r.name,portion:r.portion,calories:r.calories,protein_g:r.protein,carbs_g:r.carbs,fat_g:r.fat,fibre_g:r.fibre};break;}
+   case 'meals':{const r=row as MealLog;if(r.mealSlot!==undefined||r.nutrientDetails!==undefined)throw new Error('Meal categories and nutrient sources are not supported in the local Supabase adapter.');fields={local_date:r.date,meal_name:r.name,portion:r.portion,calories:r.calories,protein_g:r.protein,carbs_g:r.carbs,fat_g:r.fat,fibre_g:r.fibre};break;}
    case 'steps':{const r=row as StepLog;fields={local_date:r.date,steps:r.steps};break;}
    case 'scheduled':{const r=row as ScheduledWorkout;const {error}=await client.from(table.scheduled).upsert({owner_id:id,id:r.id,template_id:r.templateId,local_date:r.date,name:r.name,exercises:r.exercises},{onConflict:'id',ignoreDuplicates:true});if(error)throw error;return;}
    case 'custom':{const r=row as CustomWorkout;fields={name:r.name,exercises:r.exercises};break;}

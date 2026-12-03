@@ -36,3 +36,17 @@
 .nutrition-logging .diary-editor :focus { scroll-margin-block: 6rem; }
 .nutrition-logging form .diary-confirm { display: flex; align-items: center; gap: .65rem; min-height: 44px; }
 .nutrition-logging form .diary-confirm input { width: 1.25rem; height: 1.25rem; flex: none; }
+.nutrition-logging .diary-evidence { margin-block: .25rem; overflow-wrap: anywhere; }
+.nutrition-logging .diary-evidence summary { min-height: 44px; font-size: .875rem; }
+.nutrition-logging .diary-evidence select { min-height: 44px; width: 100%; }
+.nutrition-logging .diary-intro { margin-block: 1.1rem .5rem; }
+.nutrition-logging .diary-intro h1 { margin: 0; font-size: 1.6rem; }
+.nutrition-logging .diary-intro p { margin-block: .25rem 0; }
+.nutrition-logging .diary-totals,
+.nutrition-logging .diary-planned { padding: .75rem 1rem; margin-block: .7rem; }
+.nutrition-logging .diary-totals h2 { margin-block: 0 .3rem; font-size: 1.2rem; }
+.nutrition-logging .diary-totals p,
+.nutrition-logging .diary-totals ul { margin-block: 0; }
+.nutrition-logging .diary-plan-summary { padding-block: 0; }
+
+.nutrition-logging .diary-plan-summary > span:nth-child(2) { min-inline-size: 0; overflow-wrap: anywhere; }

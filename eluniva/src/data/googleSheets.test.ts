@@ -165,3 +165,51 @@ describe('Google Sheets transport contract',()=>{
     await expect(store.read(subject)).rejects.toMatchObject(code('conflict'));
   });
 });
+
+describe('versioned Google Sheets programme activation',()=>{
+  const startDate='2026-12-14';
+  const activation={id:'active-programme',programmeId:'studio-foundations',version:1,startDate};
+  const programme=(op='programme-create',base=0,payload:unknown=activation,action='save')=>
+    [1,op,subject,'programme',activation.id,base,action,time,JSON.stringify(payload)];
+  it('projects the activation after existing days and rejects malformed or mutable events',()=>{
+    const cells=sheetsFixtureRows(subject);
+    const first=programme();
+    const saved=decodeSheets([...cells,first,first],subject).snapshot;
+    expect(saved.days).toHaveLength(21);
+    expect(saved.days[7]).toMatchObject({date:startDate,workout:'Lower body strength'});
+    expect(saved.days[8]).toMatchObject({date:'2026-12-15',workout:null});
+    expect(saved.programme).toEqual({programmeId:'studio-foundations',version:1,startDate});
+    expect(()=>decodeSheets([...cells,first,programme('replace',1,{...activation,startDate:'2026-12-21'})],subject)).toThrow(expect.objectContaining(code('conflict')));
+    expect(()=>decodeSheets([...cells,first,programme('tombstone',1,null,'delete')],subject)).toThrow(expect.objectContaining(code('conflict')));
+    expect(()=>decodeSheets([...cells,programme('bad',0,{...activation,version:99})],subject)).toThrow(expect.objectContaining(code('schema')));
+  });
+  it('only appends once, recovers a lost response, and reads the same activation after a fresh session',async()=>{
+    const ctx=context(), ledger:unknown[]=sheetsFixtureRows(subject);
+    const transport=fetchMock((_url,req)=>{
+      if(req?.method!=='POST') return response(ledger);
+      ledger.push(JSON.parse(String(req.body)).values[0]);
+      return new Response('synthetic lost reply',{status:503});
+    });
+    const original=makeGoogleSheetsStore({getContext:()=>ctx,fetch:transport,writeEnabled:true});
+    await original.read(subject);
+    const first=await original.activateProgramme(subject);
+    const again=await original.activateProgramme(subject);
+    const fresh=makeGoogleSheetsStore({getContext:()=>contextValue,fetch:transport});
+    const contextValue=context({accessToken:'fresh-synthetic-token'});
+    expect(first).toEqual(again);
+    expect(await fresh.read(subject)).toEqual(first);
+    await expect(fresh.activateProgramme(subject)).rejects.toMatchObject(code('read-only'));
+    expect(transport.mock.calls.filter(call=>call[1]?.method==='POST')).toHaveLength(1);
+  });
+  it('refuses overlapping historical activity before any write, even if the activity was deleted',async()=>{
+    const ctx=context(), ledger:unknown[]=sheetsFixtureRows(subject);
+    ledger.push([1,'past-workout',subject,'workouts','prior-workout',0,'save',time,
+      JSON.stringify({id:'prior-workout',date:startDate,name:'Prior example',outcome:'completed',loadKg:null})],
+      [1,'delete-workout',subject,'workouts','prior-workout',1,'delete',time,'null']);
+    const transport=fetchMock(()=>response(ledger));
+    const store=makeGoogleSheetsStore({getContext:()=>ctx,fetch:transport,writeEnabled:true});
+    await store.read(subject);
+    await expect(store.activateProgramme(subject)).rejects.toMatchObject(code('conflict'));
+    expect(transport.mock.calls.every(call=>call[1]?.method!=='POST')).toBe(true);
+  });
+});

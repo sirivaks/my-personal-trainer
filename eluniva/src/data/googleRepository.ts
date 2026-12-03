@@ -1,5 +1,5 @@
 import type {Repository} from './repository';
-import {authorizeGoogle,createTestSheet,preloadGoogle,TEST_WORKBOOK_TITLE,WRITE_WORKBOOK_TITLE,verifyCreatedSheet,SheetsAccessError,safeId,type GrantSession} from './googleAuth';
+import {authorizeGoogle,createTestSheet,findTestSheet,preloadGoogle,TEST_WORKBOOK_TITLE,WRITE_WORKBOOK_TITLE,verifyCreatedSheet,SheetsAccessError,safeId,type GrantSession} from './googleAuth';
 import {makeGoogleSheetsStore,sheetsFixtureRows,type SheetsContext} from './googleSheets';
 import type {Account} from '../domain/models';
 export function openGoogleRepository(clientId:string,requestWrites=false):Repository{
@@ -30,6 +30,7 @@ export function openGoogleRepository(clientId:string,requestWrites=false):Reposi
   try{await store.read(grant.account.id);}catch(e){if(context===selected)context=null;throw e;}
   if(grant.controller.signal.aborted||pending!==grant.controller)throw new Error('Google session changed.');
   grant.sheetId=id;localStorage.setItem(prefix+grant.account.id,id);
+  localStorage.removeItem(creationMarker(grant.account.id));
   return grant.account;
  }
  async function access<T>(account:string,run:()=>Promise<T>):Promise<T>{
@@ -67,7 +68,7 @@ export function openGoogleRepository(clientId:string,requestWrites=false):Reposi
     const grant=await authorizeGoogle(clientId,controller);
     if(pending!==controller||controller.signal.aborted)throw new Error('Google session changed.');
     session=grant;timer=window.setTimeout(()=>{if(session===grant)disconnect();},Math.max(0,grant.expiresAt-Date.now()));
-    const previous=remembered(grant.account.id);
+    const previous=remembered(grant.account.id)??await findTestSheet(grant,title);
     if(!previous)return null;
     return await activate(grant,previous);
    }catch(e){if(pending===controller)disconnect();throw e;}
@@ -79,7 +80,7 @@ export function openGoogleRepository(clientId:string,requestWrites=false):Reposi
    try{
     const create=async()=>{
      if(grant!==session||grant.controller.signal.aborted)throw new Error('Google session changed.');
-     const previous=remembered(grant.account.id);
+     const previous=remembered(grant.account.id)??await findTestSheet(grant,title);
      if(previous)return previous;
      if(writeEnabled){
       const marker=creationMarker(grant.account.id);
@@ -101,8 +102,6 @@ export function openGoogleRepository(clientId:string,requestWrites=false):Reposi
     };
     const id=writeEnabled&&locks?await locks.request(prefix+'create:'+grant.account.id,{signal:grant.controller.signal},create):await create();
     if(grant!==session||grant.controller.signal.aborted)throw new Error('Google session changed.');
-    // Record only the confirmed synthetic workbook ID. After readback failure, retry re-opening rather than creating duplicates.
-    localStorage.setItem(prefix+grant.account.id,id);
     return await activate(grant,id);
    }catch(e){creationState='uncertain';if(grant===session)disconnect();if(e instanceof SheetsAccessError&&e.status===403)throw new Error('Google did not allow workbook creation. Check project APIs and consent.');throw new Error('Workbook creation or verification could not be confirmed. Check Google Drive before creating another sheet.');}
   },
@@ -110,6 +109,7 @@ export function openGoogleRepository(clientId:string,requestWrites=false):Reposi
   signOut:async()=>{disconnect();},
   onSessionChange(listener){listeners.add(listener);return ()=>listeners.delete(listener);},
   read:account=>access(account,()=>store.read(account)),
+  activateProgramme:writeEnabled ? account=>lockedWrite(account,()=>store.activateProgramme(account)) : undefined,
   exportRecords:account=>access(account,()=>store.exportSnapshot(account)),
   save:async(account,kind,row)=>lockedWrite(account,()=>store.save(account,kind,row)),
   remove:async(account,kind,id)=>lockedWrite(account,()=>store.remove(account,kind,id))

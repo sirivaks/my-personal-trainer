@@ -1,0 +1,16 @@
+.fit-month-trigger {display:grid;place-items:center}
+.fit-month-panel {flex:1 0 100%;min-inline-size:0;padding-block:10px;border-block:1px solid var(--fit-hair)}
+.fit-month-nav {display:grid;grid-template-columns:44px minmax(0,1fr) 44px;align-items:center;gap:4px;margin-bottom:4px}
+.fit-shell .fit-month-nav h2 {font-size:1.125rem;text-align:center;margin:0;overflow-wrap:anywhere}
+.fit-week-controls:has(.fit-month-panel) + .fit-weekdates {display:none}
+.fit-month-dates {display:grid;grid-template-columns:repeat(7,minmax(44px,1fr));text-align:center;overflow:auto}
+.fit-month-dates>span {font-size:.7rem;color:var(--fit-muted);padding-block:5px}
+.fit-shell .fit-month-dates button {display:grid;align-content:center;justify-items:center;gap:1px;background:transparent;color:var(--fit-ink);border:1px solid transparent;padding:2px 0;min-height:44px;font-size:.875rem;line-height:1.02}
+.fit-month-dates b {font-variant-numeric:tabular-nums}
+.fit-shell .fit-month-dates button[aria-current="date"] {border-color:var(--fit-hair)}
+.fit-shell .fit-month-dates button[aria-current="date"] b {text-decoration:underline;text-underline-offset:3px}
+.fit-shell .fit-month-dates button[aria-pressed="true"] {background:var(--fit-clay);color:white;border-color:var(--fit-clay)}
+.fit-shell .fit-month-dates button:focus-visible {outline-offset:-3px}
+.fit-month-actions {display:flex;flex-wrap:wrap;gap:8px;justify-content:space-between;margin-top:8px}
+.fit-shell .fit-month-actions button {font-size:.875rem;padding-inline:.55rem}
+@media(max-width:360px){.fit-month-dates{margin-inline:-14px}}

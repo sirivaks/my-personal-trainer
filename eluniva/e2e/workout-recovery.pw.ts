@@ -1,0 +1,120 @@
+import { test, expect, type Page } from '@playwright/test'
+import smoke from './app-smoke.cjs'
+const { button, enter, tab, signOut } = smoke
+
+const storedDraft = 'eluniva:synthetic:workout-draft:v1:rowan'
+const storedRecords = 'eluniva:synthetic:data:v1:rowan'
+const records = (page:Page) => page.evaluate(key => JSON.parse(localStorage.getItem(key)??'{}').workouts??[],storedRecords)
+const draft = (page:Page) => page.evaluate(key => JSON.parse(localStorage.getItem(key)??'null'),storedDraft)
+async function start(page:Page){
+  await page.goto('/')
+  await enter(page,'Rowan')
+  await button(page,'View today’s workout').click()
+  await button(page,'Begin workout').click()
+  await button(page,'Start main workout').click()
+}
+async function reopen(page:Page){
+  const context=page.context()
+  const origin=new URL(page.url()).origin
+  const fresh=await context.newPage()
+  await page.close()
+  await fresh.goto(origin+'/#fitness')
+  return fresh
+}
+async function failNextRecord(page:Page,persistBeforeThrow=false){
+  await page.evaluate(({key,persist})=>{
+    const set=Storage.prototype.setItem
+    Storage.prototype.setItem=function(k,v){
+      if(k!==key)return set.call(this,k,v)
+      Storage.prototype.setItem=set
+      if(persist)set.call(this,k,v)
+      throw new DOMException('Synthetic fault','QuotaExceededError')
+    }
+  },{key:storedRecords,persist:persistBeforeThrow})
+}
+
+test('tab closure restores the original workout paused, preserves entries, and isolates demo accounts',async({page})=>{
+  await start(page)
+  await page.getByText('Record exercise details',{exact:true}).click()
+  await page.getByLabel('Actual sets',{exact:true}).fill('2')
+  const id=(await draft(page)).anchor.id
+  expect(await records(page)).toHaveLength(0)
+  const recovered=await reopen(page)
+  await expect(button(recovered,'Open saved workout')).toBeVisible()
+  await signOut(recovered)
+  await enter(recovered,'Jules')
+  await tab(recovered,'Fitness')
+  await expect(button(recovered,'Open saved workout')).toHaveCount(0)
+  await signOut(recovered)
+  await enter(recovered,'Rowan')
+  await tab(recovered,'Fitness')
+  await button(recovered,'Open saved workout').click()
+  await expect(recovered.getByRole('heading',{name:'Workout paused.'})).toBeVisible()
+  await expect(button(recovered,'Finish workout')).toHaveCount(0)
+  await button(recovered,'Resume workout').click()
+  await recovered.getByText('Record exercise details',{exact:true}).click()
+  await expect(recovered.getByLabel('Actual sets',{exact:true})).toHaveValue('2')
+  await button(recovered,'Finish workout').evaluate((el:HTMLButtonElement)=>{el.click();el.click()})
+  await expect(recovered.getByText('Workout record saved.',{exact:true})).toBeVisible()
+  expect(await records(recovered)).toMatchObject([{id,date:'2026-12-07',outcome:'completed',exercises:[{name:'Chair squat',sets:2}]}])
+  expect(await draft(recovered)).toBeNull()
+})
+
+test('workout retry after tab closure keeps exact payload, and ambiguous success never resubmits',async({page})=>{
+  await start(page)
+  await page.getByLabel('Optional session load (kg)',{exact:true}).fill('15')
+  await failNextRecord(page)
+  await button(page,'Finish workout').click()
+  await expect(page.getByText('Could not save the workout record. Retry to save the same record.',{exact:true})).toBeVisible()
+  const pending=(await draft(page)).submission
+  expect(await records(page)).toHaveLength(0)
+  const recovered=await reopen(page)
+  await button(recovered,'Open saved workout').click()
+  await expect(button(recovered,'Resume workout')).toHaveCount(0)
+  await failNextRecord(recovered,true)
+  await button(recovered,'Retry saving workout').click()
+  await expect(recovered.getByText('Could not save the workout record. Retry to save the same record.',{exact:true})).toBeVisible()
+  expect(await records(recovered)).toEqual([pending])
+  const reconciled=await reopen(recovered)
+  await expect(button(reconciled,'Training calendar')).toBeVisible()
+  await expect(button(reconciled,'Open saved workout')).toHaveCount(0)
+  expect(await records(reconciled)).toEqual([pending])
+})
+
+test('an unsaved safety stop survives tab closure and never offers resume',async({page})=>{
+  await start(page)
+  await page.getByLabel('Optional session load (kg)',{exact:true}).fill('15')
+  await failNextRecord(page)
+  await button(page,'Safety stop').click()
+  const pending=(await draft(page)).submission
+  expect(pending.outcome).toBe('stopped')
+  expect(await records(page)).toHaveLength(0)
+  const recovered=await reopen(page)
+  await button(recovered,'Review unsaved stop').click()
+  await expect(button(recovered,'Resume workout')).toHaveCount(0)
+  await expect(button(recovered,'Finish workout')).toHaveCount(0)
+  await button(recovered,'Retry saving stop').click()
+  await expect(recovered.getByText('Stop recorded.',{exact:true})).toBeVisible()
+  expect(await records(recovered)).toEqual([pending])
+  await expect(button(recovered,'Begin workout')).toHaveCount(0)
+})
+
+test('the synthetic workout overview and active cooldown show ordered optional stretching instructions',async({page})=>{
+  await page.goto('/')
+  await enter(page,'Rowan')
+  await button(page,'View today’s workout').click()
+  await page.getByText('Cooldown',{exact:true}).click()
+  const steps=page.getByRole('list',{name:'Cooldown sequence'}).getByRole('listitem')
+  await expect(steps).toHaveCount(3)
+  await expect(steps.nth(0)).toContainText('Walk at an easy pace')
+  await expect(steps.nth(1)).toContainText('Supported calf stretch')
+  await expect(steps.nth(2)).toContainText('Lying hamstring stretch')
+  await expect(steps.nth(2)).toContainText('Optional')
+  await button(page,'Begin workout').click()
+  await button(page,'Start main workout').click()
+  await button(page,'Go to cooldown').click()
+  await expect(page.getByRole('heading',{name:'Cooldown',exact:true})).toBeVisible()
+  await expect(steps).toHaveCount(3)
+  await expect(button(page,'Safety stop')).toBeVisible()
+  expect(await records(page)).toHaveLength(0)
+})

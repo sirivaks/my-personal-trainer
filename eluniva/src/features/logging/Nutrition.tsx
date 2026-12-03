@@ -1,6 +1,8 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
-import { nutrientFields, numericCoverage, parseNutrient } from './validation';
+import { nutrientFields, parseNutrient } from './validation';
+import { formatNutrientSubtotal, NUTRIENT_LIMITS, parseNutrientSource, summarizeNutrient, validNutrientAmount } from '../../domain/nutrition';
+import type { NutrientDetail, NutrientDetails, NutrientKey } from '../../domain/nutrition';
 import type { NutrientField, NutritionInput, SuppliedNutrients } from './validation';
 import type { MealLog, MealSlot } from '../../domain/models';
 import './logging.css';
@@ -27,7 +29,15 @@ const fallbackOptions = [
   { id: 'tofu', name: 'Tofu bhurji, roti and greens' },
   { id: 'bowl', name: 'Curd and fruit bowl' },
 ];
-const nutrientValue = (meal: MealLog, key: NutrientField) => meal[key === 'cal' ? 'calories' : key];
+const nutrientKey = (key: NutrientField): NutrientKey => key === 'cal' ? 'calories' : key;
+const nutrientValue = (meal: MealLog, key: NutrientField) => meal[nutrientKey(key)];
+const kindLabel: Record<NutrientDetail['kind'], string> = { reported: 'Reported value', estimated: 'Estimated value', range: 'Estimated range' };
+type DetailInput = { kind: NutrientDetail['kind']; low: string; high: string; source: string };
+const emptyDetail: DetailInput = { kind: 'reported', low: '', high: '', source: '' };
+function detailInput(detail?: NutrientDetail): DetailInput {
+  return detail ? { kind: detail.kind, low: detail.kind === 'range' ? String(detail.low) : '',
+    high: detail.kind === 'range' ? String(detail.high) : '', source: detail.source } : emptyDetail;
+}
 const dateLabel = (value: string) => new Intl.DateTimeFormat('en-GB', {
   timeZone: 'UTC', weekday: 'short', day: 'numeric', month: 'short',
 }).format(new Date(value + 'T12:00:00Z'));
@@ -39,12 +49,14 @@ const slotName = (slot?: MealSlot) => slots.find(([value]) => value === slot)?.[
 
 type Draft = {
   id: string | null; mode: 'new' | 'edit' | 'repeat'; date: string; mealSlot?: MealSlot;
-  name: string; portion: string; originalPortion: string; metrics: NutritionInput;
+  name: string; portion: string; originalPortion: string; metrics: NutritionInput; details: Partial<Record<NutrientField, DetailInput>>;
 };
 function makeDraft(date: string, mealSlot?: MealSlot, name = '', mode: Draft['mode'] = 'new', from?: MealLog): Draft {
   return {
     id: mode === 'edit' ? from?.id ?? null : null, mode, date, mealSlot,
     name: from?.name ?? name, portion: from?.portion ?? '', originalPortion: from?.portion ?? '',
+    details: Object.fromEntries(nutrientFields.filter(([key]) => from?.nutrientDetails?.[nutrientKey(key)])
+      .map(([key]) => [key, detailInput(from?.nutrientDetails?.[nutrientKey(key)])])),
     metrics: Object.fromEntries(nutrientFields.map(([key]) => [key, from ? nutrientValue(from, key)?.toString() ?? '' : ''])) as NutritionInput,
   };
 }
@@ -74,7 +86,10 @@ export function Nutrition({
   const origin = useRef<HTMLElement | null>(null);
   const sourcePanel = useRef<HTMLHeadingElement>(null);
   const needsPortionConfirmation = !!form && form.mode !== 'new' && form.portion.trim() !== form.originalPortion
-    && nutrientFields.some(([key]) => form.metrics[key].trim());
+    && nutrientFields.some(([key]) => {
+      const evidence = form.details[key];
+      return evidence?.kind === 'range' ? evidence.low.trim() || evidence.high.trim() : form.metrics[key].trim();
+    });
   const formKey = form ? [form.mode, form.date, form.mealSlot, form.id].join(':') : '';
   useEffect(() => {
     if (formKey) editor.current?.focus();
@@ -137,16 +152,66 @@ export function Nutrition({
       return;
     }
     const metrics: SuppliedNutrients = { cal: null, carbs: null, protein: null, fat: null, fibre: null };
+    const details: NutrientDetails = {};
     for (const [key, title] of nutrientFields) {
-      const parsed = parseNutrient(visible.metrics[key]);
-      if (!parsed.ok) {
+      const field = nutrientKey(key);
+      const evidence = visible.details[key] ?? emptyDetail;
+      const source = parseNutrientSource(evidence.source);
+      const range = evidence.kind === 'range';
+      const focusInvalid = (suffix: string, message: string) => {
         setForceOptional(true);
         setInvalid(key);
-        setError(title + ': ' + parsed.error);
-        requestAnimationFrame(() => document.getElementById(id + key)?.focus());
-        return;
+        setError(title + ': ' + message);
+        requestAnimationFrame(() => {
+          const field = document.getElementById(id + key + suffix);
+          if (suffix) field?.closest('details')?.setAttribute('open', '');
+          field?.focus();
+        });
+      };
+      const parse = (raw: string, suffix: string) => {
+        const parsed = parseNutrient(raw);
+        if (!parsed.ok || (parsed.value !== null && !validNutrientAmount(parsed.value, field))) {
+          focusInvalid(suffix, 'Enter 0 to ' + NUTRIENT_LIMITS[field].toLocaleString('en-GB') + ' with up to two decimal places.');
+          return undefined;
+        }
+        return parsed.value;
+      };
+      if (range) {
+        const low = parse(evidence.low, '-low');
+        if (low === undefined) return;
+        const high = parse(evidence.high, '-high');
+        if (high === undefined) return;
+        if (low === null || high === null || low >= high) {
+          focusInvalid(low === null ? '-low' : '-high', 'Enter both ends of the range; the upper end must be greater.');
+          return;
+        }
+        if (!source) {
+          focusInvalid('-source', 'Say where this range came from.');
+          return;
+        }
+        details[field] = { kind: 'range', low, high, source };
+      } else {
+        const value = parse(visible.metrics[key], '');
+        if (value === undefined) return;
+        if (evidence.kind === 'estimated' && value === null) {
+          focusInvalid('', 'Enter the estimate, or change the value type to Reported value and leave it blank.');
+          return;
+        }
+        if (evidence.kind === 'estimated' && !source) {
+          focusInvalid('-source', 'Say where this estimate came from.');
+          return;
+        }
+        if (evidence.source.trim() && !source) {
+          focusInvalid('-source', 'Enter a source up to 120 characters.');
+          return;
+        }
+        if (source && value === null) {
+          focusInvalid('', 'Enter a value to keep this source, or clear the source.');
+          return;
+        }
+        metrics[key] = value;
+        if (source) details[field] = { kind: evidence.kind === 'estimated' ? 'estimated' : 'reported', source };
       }
-      metrics[key] = parsed.value;
     }
     if (needsPortionConfirmation && !portionConfirmed) {
       setError('Confirm the nutrition values for this portion, or clear the values you don’t know.');
@@ -154,7 +219,8 @@ export function Nutrition({
       return;
     }
     const fields = { date: visible.date, mealSlot: visible.mealSlot, name, portion: visible.portion.trim() || null,
-      calories: metrics.cal, protein: metrics.protein, carbs: metrics.carbs, fat: metrics.fat, fibre: metrics.fibre };
+      calories: metrics.cal, protein: metrics.protein, carbs: metrics.carbs, fat: metrics.fat, fibre: metrics.fibre,
+      ...(Object.keys(details).length ? { nutrientDetails: details } : {}) };
     const fingerprint = JSON.stringify(fields);
     const recordId = visible.id ?? (retry.current?.fingerprint === fingerprint ? retry.current.id : crypto.randomUUID());
     retry.current = { fingerprint, id: recordId };
@@ -176,7 +242,18 @@ export function Nutrition({
     return entries.map((meal) => <article key={meal.id}>
         <h3>{meal.name}</h3>
         {(meal.date !== date || meal.portion) && <p>{meal.date !== date && <time dateTime={meal.date}>{dateLabel(meal.date)}</time>}{meal.date !== date && meal.portion && ' · '}{meal.portion}</p>}
-        <p className="small">{nutrientFields.map(([key, title, unit]) => title + ': ' + (nutrientValue(meal, key) === null ? 'not recorded' : nutrientValue(meal, key) + ' ' + unit)).join(' · ')}</p>
+        <p className="small">{nutrientFields.map(([key, title, unit]) => {
+          const value = nutrientValue(meal, key), detail = meal.nutrientDetails?.[nutrientKey(key)];
+          return title + ': ' + (detail?.kind === 'range' ? detail.low + '–' + detail.high + ' ' + unit + ' (range)'
+            : value === null ? 'not recorded' : (detail?.kind === 'estimated' ? '~' : '') + value + ' ' + unit);
+        }).join(' · ')}</p>
+        {!!meal.nutrientDetails && <details className="diary-evidence">
+          <summary>Nutrition sources</summary>
+          <ul>{nutrientFields.flatMap(([key, title]) => {
+            const item = meal.nutrientDetails?.[nutrientKey(key)];
+            return item ? [<li key={key}>{title} ({kindLabel[item.kind]}): {item.source}</li>] : [];
+          })}</ul>
+        </details>}
         {!readOnly && <div className="row">{deleteId === meal.id ? <>
           <button type="button" disabled={pending} onClick={() => void perform(() => removeMeal(meal.id), () => {
             setDeleteId(null);
@@ -195,13 +272,13 @@ export function Nutrition({
   }
 
   return <div className="nutrition-logging">
-    <section className="hero"><span className="eyebrow">Nourishment</span><h1>A place at the table.</h1>{readOnly && <p>Read-only meal diary.</p>}</section>
+    <section className="diary-intro"><h1>Nutrition diary</h1>{readOnly && <p>Read-only meal diary.</p>}</section>
     <section className="card diary-totals">
       <h2>Nutrition totals</h2>
       {!loggedHere.length ? <p>No meals logged for this day.</p> : <ul>{nutrientFields.map(([key, title, unit]) => {
-        const coverage = numericCoverage(loggedHere.map((meal) => nutrientValue(meal, key)));
-        return <li key={key}>{title}: {coverage.subtotal === null ? 'Not recorded' : coverage.subtotal + ' ' + unit}
-          <span className="small"> ({coverage.supplied === 0 ? 'Unavailable' : coverage.supplied < coverage.eligible ? 'Partial' : 'Logged meals only'} · {coverage.supplied} of {coverage.eligible} entries)</span>
+        const coverage = summarizeNutrient(loggedHere, nutrientKey(key));
+        return <li key={key}>{title}: {coverage.supplied ? formatNutrientSubtotal(coverage, unit) : coverage.rangeOnly ? 'No single value' : 'Not recorded'}
+          <span className="small"> ({coverage.supplied === 0 && !coverage.rangeOnly ? 'Unavailable' : coverage.supplied < coverage.eligible ? 'Partial' : 'Logged meals only'} · {coverage.supplied} of {coverage.eligible} entries{coverage.rangeOnly ? ' · ' + coverage.rangeOnly + ' range-only' : ''})</span>
         </li>;
       })}</ul>}
     </section>
@@ -259,22 +336,52 @@ export function Nutrition({
         <label htmlFor={id + 'meal'}>Meal name</label>
         <input id={id + 'meal'} ref={editor} value={form.name} maxLength={80} disabled={pending}
           aria-invalid={invalid === 'meal' || undefined} aria-describedby={id + 'error'}
-          onChange={(event) => setDraft({ ...form, name: event.currentTarget.value })} />
+          onChange={(event) => { const name=event.currentTarget.value; setDraft(current=>current ? { ...current, name } : current); }} />
         <label htmlFor={id + 'portion'}>Portion (optional)</label>
         <input id={id + 'portion'} value={form.portion} maxLength={60} placeholder="e.g. 1 katori" disabled={pending}
-          onChange={(event) => { setPortionConfirmed(false); setDraft({ ...form, portion: event.currentTarget.value }); }} />
+          onChange={(event) => { const portion=event.currentTarget.value; setPortionConfirmed(false); setDraft(current=>current ? { ...current, portion } : current); }} />
         <details open={forceOptional} onToggle={(event) => setForceOptional(event.currentTarget.open)}>
           <summary>Optional nutrition values</summary>
           <p id={id + 'help'} className="small">Enter values for this portion only. Leave any values you don’t know blank.</p>
-          <div className="grid">{nutrientFields.map(([key, title, unit]) => <div key={key}>
-            <label htmlFor={id + key}>{title} ({unit})</label>
-            <input id={id + key} type="text" inputMode="decimal" autoComplete="off" disabled={pending}
-              aria-invalid={invalid === key || undefined} aria-describedby={id + 'help ' + id + 'error'}
-              value={form.metrics[key]} onChange={(event) => {
-                setPortionConfirmed(false);
-                setDraft({ ...form, metrics: { ...form.metrics, [key]: event.currentTarget.value } });
-              }} />
-          </div>)}</div>
+          <div className="grid">{nutrientFields.map(([key, title, unit]) => {
+            const evidence = form.details[key] ?? emptyDetail;
+            const range = evidence.kind === 'range';
+            const setEvidence = (update: Partial<DetailInput>) => {
+              setPortionConfirmed(false);
+              setDraft(current=>current ? { ...current, details: { ...current.details, [key]: { ...(current.details[key]??emptyDetail), ...update } } } : current);
+            };
+            return <div key={key}>
+              {!range && <><label htmlFor={id + key}>{title} ({unit})</label>
+                <input id={id + key} type="text" inputMode="decimal" autoComplete="off" disabled={pending}
+                  aria-invalid={invalid === key || undefined} aria-describedby={id + 'help ' + id + 'error'}
+                  value={form.metrics[key]} onChange={(event) => {
+                    setPortionConfirmed(false);
+                    const value=event.currentTarget.value;
+                    setDraft(current=>current ? { ...current, metrics: { ...current.metrics, [key]: value } } : current);
+                  }} /></>}
+              <details className="diary-evidence">
+                <summary>{title} range or source{evidence.kind !== 'reported' || evidence.source ? ' · ' + kindLabel[evidence.kind] : ''}</summary>
+                <label htmlFor={id + key + '-kind'}>{title} value type</label>
+                <select id={id + key + '-kind'} value={evidence.kind} disabled={pending} onChange={event => {
+                  const kind = event.currentTarget.value as DetailInput['kind'];
+                  if (kind === 'range' || range) {
+                    setPortionConfirmed(false);
+                    setDraft(current=>current ? { ...current, metrics: { ...current.metrics, [key]: '' },
+                      details: { ...current.details, [key]: { ...(current.details[key]??emptyDetail), kind, low: '', high: '' } } } : current);
+                  } else setEvidence({ kind });
+                }}>{Object.entries(kindLabel).map(([kind, label]) => <option key={kind} value={kind}>{label}</option>)}</select>
+                {range && <><label htmlFor={id + key + '-low'}>{title} lower end ({unit})</label>
+                  <input id={id + key + '-low'} type="text" inputMode="decimal" value={evidence.low} disabled={pending}
+                    aria-describedby={id + 'error'} onChange={event => setEvidence({ low: event.currentTarget.value })} />
+                  <label htmlFor={id + key + '-high'}>{title} upper end ({unit})</label>
+                  <input id={id + key + '-high'} type="text" inputMode="decimal" value={evidence.high} disabled={pending}
+                    aria-describedby={id + 'error'} onChange={event => setEvidence({ high: event.currentTarget.value })} /></>}
+                <label htmlFor={id + key + '-source'}>{title} source{evidence.kind === 'reported' ? ' (optional)' : ''}</label>
+                <input id={id + key + '-source'} type="text" maxLength={120} value={evidence.source} disabled={pending}
+                  aria-describedby={id + 'error'} placeholder="e.g. My estimate or package label" onChange={event => setEvidence({ source: event.currentTarget.value })} />
+              </details>
+            </div>;
+          })}</div>
         </details>
         {needsPortionConfirmation && <label className="diary-confirm" htmlFor={id + 'confirm-portion'}>
           <input id={id + 'confirm-portion'} type="checkbox" checked={portionConfirmed} disabled={pending}

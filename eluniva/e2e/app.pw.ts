@@ -498,7 +498,9 @@ test('R03 Training Week opens scheduled, rest and no-plan dates directly',async(
     await button(page,'Back to week').click();
   }
   await page.getByLabel('Open calendar picker',{exact:true}).click();
-  await page.getByLabel('Choose a calendar date',{exact:true}).fill('2027-01-04');
+  const month=page.getByRole('group',{name:'Choose a calendar date'});
+  await button(month,'Next month').click();
+  await month.locator('[data-date="2027-01-04"]').click();
   await expect(date).toHaveValue('2027-01-04');
   await expect(page.getByRole('heading',{name:'No workout planned.',exact:true})).toBeVisible();
   const data=await page.evaluate(()=>JSON.parse(localStorage.getItem('eluniva:synthetic:data:v1:rowan')??'{}'));
@@ -566,7 +568,7 @@ test('R02 reviewed reusable programme resolves versioned workouts and rest acros
     await tab(page,'Fitness');
     await button(page,'Training calendar').click();
     await page.getByLabel('Open calendar picker',{exact:true}).click();
-    await page.getByLabel('Choose a calendar date',{exact:true}).fill(value);
+    await page.getByRole('group',{name:'Choose a calendar date'}).locator(`[data-date="${value}"]`).click();
     await expect(date).toHaveValue(value);
     const open=button(page,'View workout');
     if(await open.isVisible())await open.click();
@@ -733,3 +735,52 @@ test('Home restores the original full-width photograph without hiding the workou
   await button(page, 'View today’s workout').click()
   await expect(button(page, 'Begin workout')).toBeVisible()
 })
+
+test('R03 DES-015 opens a keyboard navigable month calendar without changing journal history', async ({page}) => {
+  await page.goto('/');
+  await enter(page,'Rowan');
+  await tab(page,'Fitness');
+  await button(page,'Training calendar').click();
+  const trigger=button(page,'Open calendar picker');
+  const panel=page.getByRole('group',{name:'Choose a calendar date'});
+  const day=(date:string)=>panel.locator(`[data-date="${date}"]`);
+  const date=page.getByLabel('Journal date',{exact:true});
+  await expect(panel).toHaveCount(0);
+  await trigger.click();
+  await expect(panel.getByRole('heading',{name:'December 2026'})).toBeVisible();
+  await expect(day('2026-12-07')).toBeFocused();
+  await expect(day('2026-12-07')).toHaveAttribute('aria-current','date');
+  await expect(day('2026-12-07')).toHaveAttribute('aria-pressed','true');
+  await expect(day('2026-12-08')).toHaveAccessibleName(/Tuesday, 8 December 2026, Rest/i);
+  await page.keyboard.press('ArrowRight');
+  await expect(day('2026-12-08')).toBeFocused();
+  await page.keyboard.press('PageDown');
+  await expect(panel.getByRole('heading',{name:'January 2027'})).toBeVisible();
+  await expect(day('2027-01-08')).toBeFocused();
+  await expect(date).toHaveValue('2026-12-07');
+  await page.keyboard.press('Escape');
+  await expect(panel).toHaveCount(0);
+  await expect(trigger).toBeFocused();
+  for(const [width,scale] of [[320,100],[390,100],[320,200],[390,200]]) {
+    await page.setViewportSize({width,height:800});
+    await page.evaluate(size=>{document.documentElement.style.fontSize=size+'%'},scale);
+    await trigger.click();
+    await expect(panel.getByRole('heading',{name:'December 2026'})).toBeVisible();
+    const box=await day('2026-12-07').boundingBox();
+    expect(box?.width).toBeGreaterThanOrEqual(44);
+    expect(box?.height).toBeGreaterThanOrEqual(44);
+    expect(await panel.locator('.fit-month-dates').evaluate(node=>node.scrollWidth-node.clientWidth)).toBeLessThanOrEqual(1);
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    await button(panel,'Current week').click();
+    await expect(trigger).toBeFocused();
+  }
+  await trigger.click();
+  await day('2026-12-08').click();
+  await expect(date).toHaveValue('2026-12-08');
+  await expect(page.getByRole('heading',{name:'Rest and recovery.',exact:true})).toBeVisible();
+  await button(page,'Back to week').click();
+  await trigger.click();
+  await expect(day('2026-12-07')).toHaveAttribute('aria-current','date');
+  await expect(day('2026-12-07')).toHaveAttribute('aria-pressed','false');
+  await expect(day('2026-12-08')).toHaveAttribute('aria-pressed','true');
+});

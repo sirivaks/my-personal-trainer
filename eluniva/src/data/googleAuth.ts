@@ -84,6 +84,26 @@ export async function verifyCreatedSheet(session:GrantSession,id:string,title=TE
  const file=await json(API_DRIVE+encodeURIComponent(id)+'?fields='+encodeURIComponent(f),session);
  if(!ownerOnly(file,id,title))throw new Error('This workbook is not a verified owner-only Eluniva test spreadsheet.');
 }
+/**
+ * Bounded cross-device lookup for the two named synthetic workbooks only.
+ * The caller separately verifies owner-only permissions and validates the
+ * subject-bound synthetic ledger before admitting the selected file.
+ */
+export async function findTestSheet(session:GrantSession,title:string):Promise<string|null>{
+ if(title!==TEST_WORKBOOK_TITLE&&title!==WRITE_WORKBOOK_TITLE)throw new Error('Invalid synthetic workbook title.');
+ const query=new URLSearchParams({
+  q:"trashed = false and 'me' in owners and mimeType = 'application/vnd.google-apps.spreadsheet' and name = '"+title+"'",
+  spaces:'drive',corpora:'user',pageSize:'2',fields:'nextPageToken,incompleteSearch,files(id)',
+ });
+ const body=await json(API_DRIVE.slice(0,-1)+'?'+query,session) as
+  {files?: unknown;nextPageToken?:unknown;incompleteSearch?:unknown}|null;
+ if(!body||!Array.isArray(body.files)||body.nextPageToken||body.incompleteSearch||body.files.length>1)
+  throw new Error('The private synthetic workbook could not be located unambiguously. Check Google Drive before creating another sheet.');
+ if(!body.files.length)return null;
+ const id=(body.files[0] as {id?:unknown}|null)?.id;
+ if(!safeId(id))throw new Error('Google did not confirm the workbook identity.');
+ return id;
+}
 export async function createTestSheet(session:GrantSession,rows:(string|number)[][],title=TEST_WORKBOOK_TITLE):Promise<string>{
  const payload={properties:{title,locale:'en_US',timeZone:'Etc/UTC'},sheets:[{
   properties:{title:'Eluniva_v1',gridProperties:{rowCount:SHEETS_MAX_EVENTS+2,columnCount:Math.max(12,rows[0]?.length??0),frozenRowCount:1}},

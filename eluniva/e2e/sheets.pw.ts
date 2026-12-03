@@ -8,11 +8,13 @@ const scope = 'https://www.googleapis.com/auth/drive.file'
 const subject = 'synthetic-owner-111'
 const header = ['schema_version','operation_id','subject','kind','entity_id','base_version','action','timestamp','payload']
 
-type Options={oauth?:'allow'|'deny';sheetStatus?:200|401|403;shared?:boolean;writes?:boolean;loseFirstAppendResponse?:boolean;loseCreateResponse?:boolean;expiresIn?:number}
-async function setup(context:BrowserContext,options:Options={}) {
+type Options={oauth?:'allow'|'deny';sheetStatus?:200|401|403;shared?:boolean;writes?:boolean;loseFirstAppendResponse?:boolean;loseCreateResponse?:boolean;commitThenLoseCreateResponse?:boolean;expiresIn?:number;ambiguousFiles?:boolean}
+type MockLedger = {appendRows:unknown[][];createdFiles:Set<string>}
+async function setup(context:BrowserContext,options:Options={},ledger?:MockLedger) {
   const external: {url:URL,auth:string|undefined,method:string}[]=[]
   const unexpected:string[]=[]
-  const appendRows:unknown[][]=[]
+  const state=ledger??{appendRows:[],createdFiles:new Set<string>()};
+  const {appendRows,createdFiles}=state;
   const workbookTitle=options.writes?'Eluniva Synthetic Write QA':title;
   const fakeSdk=`
   (() => {
@@ -49,9 +51,17 @@ async function setup(context:BrowserContext,options:Options={}) {
     if(url.hostname==='sheets.googleapis.com'&&url.pathname==='/v4/spreadsheets'&&req.method()==='POST'){
       if(options.loseCreateResponse)return route.abort();
       expect(req.postDataJSON().properties.title).toBe(workbookTitle);
+      createdFiles.add(currentFile);
+      if(options.commitThenLoseCreateResponse)return route.abort();
       return json({spreadsheetId:currentFile,properties:{title:workbookTitle},sheets:[{properties:{title:'Eluniva_v1'}}]});
     }
     if(url.pathname.includes('userinfo')&&url.hostname.endsWith('.googleapis.com'))return json({sub:second?'synthetic-owner-222':subject,email:'synthetic@example.invalid',id:second?'synthetic-owner-222':subject});
+    if(url.hostname==='www.googleapis.com'&&url.pathname==='/drive/v3/files'){
+      expect(url.searchParams.get('q')).toContain("name = '"+workbookTitle+"'");
+      expect(url.searchParams.get('q')).toContain("'me' in owners");
+      expect(url.searchParams.get('fields')).toBe('nextPageToken,incompleteSearch,files(id)');
+      return json({files:options.ambiguousFiles?[{id:picked},{id:otherFile}]:createdFiles.has(currentFile)?[{id:currentFile}]:[]});
+    }
     if(url.hostname.endsWith('.googleapis.com')&&url.pathname.includes('/drive/')&&url.pathname.includes('/files/'+currentFile)){
       if(url.pathname.includes('/permissions'))return json({permissions:options.shared?[{id:'any',type:'anyone',role:'reader'}]:[{id:'owner',type:'user',emailAddress:'synthetic@example.invalid',role:'owner'}]});
       return json({id:currentFile,name:workbookTitle,mimeType:'application/vnd.google-apps.spreadsheet',ownedByMe:true,isAppAuthorized:true,owners:[{me:true,emailAddress:'synthetic@example.invalid'}],permissions:options.shared?[{role:'reader',type:'anyone'}]:[{type:'user',role:'owner'}],shared:!!options.shared,capabilities:{canEdit:true},trashed:false});
@@ -71,7 +81,7 @@ async function setup(context:BrowserContext,options:Options={}) {
     unexpected.push(url.origin+url.pathname);
     return route.abort();
   });
-  return {external,unexpected,appendRows};
+  return {external,unexpected,appendRows,state};
 }
 
 function connect(page:Page){return page.getByRole('button',{name:'Connect Google',exact:true});}
@@ -335,4 +345,60 @@ test('More describes the connected synthetic workbook, not browser-only storage'
  await expect(nav.getByRole('button',{name:'More',exact:true})).toHaveAttribute('aria-current','page');
  expect(mock.appendRows).toHaveLength(0);
  await tokenIsAbsent(page);
+});
+
+test('ambiguous synthetic workbook discovery fails before reading or creating a sheet',async({page,context})=>{
+ const mock=await setup(context,{ambiguousFiles:true});
+ await page.goto('/');
+ await connect(page).click();
+ await expect(page.getByRole('alert')).toContainText(/unambiguously/i);
+ await expect(create(page)).toBeHidden();
+ expect(mock.external.filter(r=>r.url.host==='sheets.googleapis.com')).toHaveLength(0);
+});
+
+test('@writes reconnect recovers an already-created synthetic workbook after a lost reply',async({page,context})=>{
+ const mock=await setup(context,{writes:true,commitThenLoseCreateResponse:true});
+ await page.goto('/');
+ await connect(page).click();
+ await create(page).click();
+ await expect(page.getByRole('alert')).toContainText(/could not be confirmed/i);
+ await expect(page.getByRole('navigation')).toBeHidden();
+ await page.reload();
+ await connect(page).click();
+ await expect(page.getByRole('navigation',{name:'Main navigation'})).toBeVisible();
+ await expect(create(page)).toBeHidden();
+ expect(mock.external.filter(r=>r.method==='POST'&&r.url.pathname==='/v4/spreadsheets')).toHaveLength(1);
+ expect(mock.appendRows).toHaveLength(0);
+ await tokenIsAbsent(page);
+});
+
+test('@writes a new browser restores one fixed programme from the same owner-only sheet', async ({page,context,browser,baseURL})=>{
+ const mock=await setup(context,{writes:true,loseFirstAppendResponse:true});
+ await page.goto('/');
+ await connect(page).click();
+ await create(page).click();
+ await page.getByRole('navigation').getByRole('button',{name:'Fitness',exact:true}).click();
+ await act(page,'Activate programme').click();
+ await act(page,'Confirm activation').click();
+ await expect(page.getByRole('region',{name:'Training programme'})).toContainText(/Studio Foundations · Starts/);
+ expect(mock.appendRows).toHaveLength(1);
+ expect(mock.appendRows[0].slice(3,7)).toEqual(['programme','active-programme',0,'save']);
+ const second=await browser.newContext({baseURL});
+ try {
+   const fresh=await setup(second,{writes:true},mock.state);
+   const other=await second.newPage();
+   await other.goto('/');
+   await connect(other).click();
+   const nav=other.getByRole('navigation',{name:'Main navigation'});
+   await expect(nav).toBeVisible();
+   await expect(create(other)).toBeHidden();
+   await nav.getByRole('button',{name:'Fitness',exact:true}).click();
+   await expect(other.getByRole('region',{name:'Training programme'})).toContainText(/Studio Foundations · Starts/);
+   expect(fresh.external.filter(r=>r.method==='POST'&&r.url.pathname==='/v4/spreadsheets')).toHaveLength(0);
+   expect(fresh.external.filter(r=>r.url.host==='sheets.googleapis.com'&&r.method==='GET').every(r=>r.url.pathname.includes(picked))).toBeTruthy();
+   await tokenIsAbsent(other);
+   expect(fresh.unexpected).toEqual([]);
+ } finally { await second.close(); }
+ expect(mock.appendRows).toHaveLength(1);
+ expect(mock.unexpected).toEqual([]);
 });

@@ -1,12 +1,20 @@
+import { normalizeNutrientDetails, NUTRIENT_LIMITS } from '../domain/nutrition';
 import { MEAL_SLOTS, type MealSlot, type Snapshot } from '../domain/models';
+
+import { datedProgramme, readProgrammeActivation, withProgrammeDays, type ProgrammeActivation } from '../domain/programmes';
+
+export const SHEETS_PROGRAMME_ID = 'active-programme';
+type ProgrammeRow = ProgrammeActivation & { id: typeof SHEETS_PROGRAMME_ID };
+export type SheetsSnapshot = Snapshot & { programme?: ProgrammeActivation };
+type RowsByKind = { [K in keyof Snapshot]: Snapshot[K][number] } & { programme: ProgrammeRow };
 
 export const SHEETS_TAB = 'Eluniva_v1';
 export const SHEETS_HEADER = ['schema_version', 'operation_id', 'subject', 'kind', 'entity_id', 'base_version', 'action', 'timestamp', 'payload'] as const;
 export const SHEETS_MAX_EVENTS = 5000;
 export const SHEETS_VERSION = 1;
-export type SheetsKind = keyof Snapshot;
-export type SheetsMutationKind = Exclude<SheetsKind, 'days'>;
-export type SheetsRow = Snapshot[SheetsKind][number];
+export type SheetsKind = keyof RowsByKind;
+export type SheetsMutationKind = Exclude<SheetsKind, 'days' | 'programme'>;
+export type SheetsRow = RowsByKind[SheetsKind];
 type Event = { op: string; kind: SheetsKind; id: string; base: number; action: 'save' | 'delete'; payload: SheetsRow | null };
 type Entry = { revision: number; row: SheetsRow | null; op: string };
 
@@ -26,7 +34,7 @@ export class SheetsError extends Error {
 }
 const invalid = (): never => { throw new SheetsError('schema'); };
 const conflict = (): never => { throw new SheetsError('conflict'); };
-const allKinds: SheetsKind[] = ['days', 'workouts', 'meals', 'steps', 'custom', 'scheduled'];
+const allKinds: SheetsKind[] = ['days', 'workouts', 'meals', 'steps', 'custom', 'scheduled', 'programme'];
 const isKind = (v: unknown): v is SheetsKind => typeof v === 'string' && allKinds.some(k => k === v);
 const isRecord = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
 const text = (v: unknown, max = 120): string => typeof v === 'string' && v.length <= max && !!v.trim() && !Array.from(v).some(c=>c.charCodeAt(0)<32) ? v : invalid();
@@ -56,19 +64,32 @@ const exercise = (v: unknown) => {
   if (!isRecord(v)) return invalid();
   return { name: text(v.name), sets: maybeAmount(v.sets,50,true), reps: maybeAmount(v.reps,1000,true), loadKg: maybeAmount(v.loadKg,500) };
 };
-export function cleanSheetsRow<K extends SheetsKind>(kind: K, raw: unknown): Snapshot[K][number] {
+export function cleanSheetsRow<K extends SheetsKind>(kind: K, raw: unknown): RowsByKind[K] {
   if (!isRecord(raw)) return invalid();
   const id = kind === 'days' ? '' : stableId(raw.id);
   let row: SheetsRow;
   switch (kind) {
+    case 'programme': {
+      if (id !== SHEETS_PROGRAMME_ID) return invalid();
+      try { row = { id, ...readProgrammeActivation(raw) }; } catch { return invalid(); }
+      break;
+    }
     case 'days': row = { date:sheetsDate(raw.date), workout:maybeText(raw.workout), meal:maybeText(raw.meal) }; break;
     case 'workouts': row = { id, date:sheetsDate(raw.date), name:text(raw.name), outcome:outcome(raw.outcome), loadKg:maybeAmount(raw.loadKg,500), exercises:list(raw.exercises ?? [], exercise) }; break;
-    case 'meals': row = { id, date:sheetsDate(raw.date), name:text(raw.name), portion:maybeText(raw.portion), calories:maybeAmount(raw.calories,20000), protein:maybeAmount(raw.protein,1000), carbs:maybeAmount(raw.carbs,1000), fat:maybeAmount(raw.fat,1000), fibre:maybeAmount(raw.fibre,500), ...(raw.mealSlot === undefined ? {} : {mealSlot:mealSlot(raw.mealSlot)}) }; break;
+    case 'meals': {
+      const values = { calories:maybeAmount(raw.calories,NUTRIENT_LIMITS.calories), protein:maybeAmount(raw.protein,NUTRIENT_LIMITS.protein), carbs:maybeAmount(raw.carbs,NUTRIENT_LIMITS.carbs), fat:maybeAmount(raw.fat,NUTRIENT_LIMITS.fat), fibre:maybeAmount(raw.fibre,NUTRIENT_LIMITS.fibre) };
+      const nutrients = normalizeNutrientDetails(raw.nutrientDetails, values);
+      if (!nutrients.ok) return invalid();
+      row = { id, date:sheetsDate(raw.date), name:text(raw.name), portion:maybeText(raw.portion), ...values,
+        ...(raw.mealSlot === undefined ? {} : {mealSlot:mealSlot(raw.mealSlot)}),
+        ...(nutrients.details ? {nutrientDetails:nutrients.details} : {}) };
+      break;
+    }
     case 'steps': row = { id, date:sheetsDate(raw.date), steps:bounded(raw.steps,100000,true) }; break;
     case 'custom': row = { id, name:text(raw.name), exercises:list(raw.exercises,v => text(v),1) }; break;
     case 'scheduled': row = { id, date:sheetsDate(raw.date), templateId:stableId(raw.templateId), name:text(raw.name), exercises:list(raw.exercises,v => text(v),1) }; break;
   }
-  return row as Snapshot[K][number];
+  return row as RowsByKind[K];
 }
 export const entryKey = (kind: SheetsKind, id: string): string => kind + ':' + id;
 export const sameSheetsRow = (a: unknown,b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
@@ -96,11 +117,15 @@ function parseEvent(values: unknown, subject: string): Event {
 }
 
 const initial = (): Snapshot => ({ days:[], workouts:[], meals:[], steps:[], custom:[], scheduled:[] });
-function collect(entries: Map<string, Entry>): Snapshot {
-  const snapshot = initial();
+function collect(entries: Map<string, Entry>): SheetsSnapshot {
+  const snapshot: SheetsSnapshot = initial();
   for (const [key, {row}] of entries) {
-    if (row) (snapshot[key.slice(0,key.indexOf(':')) as SheetsKind] as SheetsRow[]).push(row);
+    const kind = key.slice(0,key.indexOf(':'));
+    if (!row) continue;
+    if (kind === 'programme') snapshot.programme = readProgrammeActivation(row);
+    else (snapshot[kind as keyof Snapshot] as SheetsRow[]).push(row);
   }
+  snapshot.days = withProgrammeDays(snapshot.days,snapshot.programme);
   for (const rows of [snapshot.days,snapshot.workouts,snapshot.meals,snapshot.steps,snapshot.scheduled]) rows.sort((a,b) => a.date.localeCompare(b.date));
   return snapshot;
 }
@@ -110,6 +135,8 @@ export function decodeSheets(values: unknown, subject: string) {
   if (!Array.isArray(values[0]) || values[0].length !== SHEETS_HEADER.length || SHEETS_HEADER.some((h,i)=>values[0][i] !== h)) return invalid();
   const events = new Map<string, Event>(), entries = new Map<string, Entry>();
   const stoppedDates = new Set<string>();
+  const recordedWorkoutDates = new Set<string>();
+  let activationDates: Set<string> | undefined;
   for (const physical of values.slice(1)) {
     const event = parseEvent(physical, subject);
     const duplicate = events.get(event.op);
@@ -121,13 +148,23 @@ export function decodeSheets(values: unknown, subject: string) {
     const prior = entries.get(key);
     if (event.base !== (prior?.revision ?? 0) || (event.action === 'delete' && !prior?.row)) return conflict();
     if (prior?.row && event.payload && 'date' in prior.row && 'date' in event.payload && prior.row.date !== event.payload.date) return conflict();
+    if (event.kind==='programme') {
+      if (!event.payload || prior) return conflict();
+      activationDates = new Set(datedProgramme(event.payload as ProgrammeRow).map(day=>day.date));
+      if ([...activationDates].some(date=>recordedWorkoutDates.has(date))) return conflict();
+      for (const [existing,entry] of entries) if (existing.startsWith('days:') && entry.row &&
+          activationDates.has((entry.row as Snapshot['days'][number]).date)) return conflict();
+    }
+    if (event.kind==='days' && activationDates?.has(event.id)) return conflict();
     if (event.kind==='workouts') {
       const old = prior?.row as Snapshot['workouts'][number] | null | undefined;
       const next = event.payload as Snapshot['workouts'][number] | null;
       if (old?.outcome==='stopped') return conflict();
+      if (next) recordedWorkoutDates.add(next.date);
       if (next?.outcome==='stopped') stoppedDates.add(next.date);
       else if (next && stoppedDates.has(next.date)) return conflict();
     }
+    if (event.kind==='scheduled' && event.payload) recordedWorkoutDates.add((event.payload as Snapshot['scheduled'][number]).date);
     events.set(event.op,event);
     entries.set(key,{ revision:event.base+1,row:event.payload,op:event.op });
   }

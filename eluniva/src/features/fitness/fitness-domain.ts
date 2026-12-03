@@ -1,4 +1,5 @@
 import type { WorkoutLog } from '../../domain/models'
+import { lowerBodyCooldown, walkCooldown, mobilityCooldown, type CooldownStep } from './cooldown'
 
 export interface Movement {
   id: string
@@ -13,10 +14,11 @@ interface SessionGuide {
   muscles: string[]
   warmup: string
   movements: Movement[]
+  cooldown: readonly CooldownStep[]
 }
 const strength: SessionGuide = {
   length: 25, shortLength: 12, focus: 'Build lower-body strength and practice steady movement.',
-  muscles: ['Glutes', 'Quads', 'Hamstrings'], warmup: 'Start with easy movement before the first working set.',
+  muscles: ['Glutes', 'Quads', 'Hamstrings'], warmup: 'Start with easy movement before the first working set.', cooldown: lowerBodyCooldown,
   movements: [
     { id: 'chair-squat', name: 'Chair squat', target: '2 sets · 8 reps', cue: 'Use a stable chair. Sit back under control and stand smoothly. Stop if the movement hurts.' },
     { id: 'band-row', name: 'Band row', target: '2 sets · 8 reps', cue: 'Use a safely secured band. Pull smoothly and return under control.' },
@@ -24,12 +26,12 @@ const strength: SessionGuide = {
 }
 const walk: SessionGuide = {
   length: 20, shortLength: 10, focus: 'Make time for comfortable movement.',
-  muscles: [], warmup: 'Start at an easy pace and build gradually.',
+  muscles: [], warmup: 'Start at an easy pace and build gradually.', cooldown: walkCooldown,
   movements: [{ id: 'walk', name: 'Easy walk', target: 'Comfortable pace', cue: 'Choose a familiar, safe route and keep the pace comfortable.' }],
 }
 const mobility:SessionGuide={
   length:12, shortLength:7, focus:'Take an easy movement break.',
-  muscles:[], warmup:'Start with small, comfortable movements.',
+  muscles:[], warmup:'Start with small, comfortable movements.', cooldown: mobilityCooldown,
   movements:[{id:'mobility',name:'Easy mobility',target:'Gentle range',cue:'Use a stable standing or seated position, and keep movements in a comfortable range.'}],
 }
 export function guideFor(name:string|null):SessionGuide|null {
