@@ -190,6 +190,9 @@ export function makeGoogleSheetsStore(options: Options): GoogleSheetsStore {
     const prior = latest.entries.get(key);
     if (!ledgerUnchanged(baseline,latest)) { clearTracked(context); throw new SheetsError('conflict'); }
     if (sameSheetsRow(prior?.row ?? null,row)) { tracked = {context,ledger:latest}; return; }
+    // A stale recovered draft must not recreate a record expressly deleted
+    // under this ID. Recovery into a different workbook is a separate decision.
+    if (prior?.row === null && row !== null) throw new SheetsError('conflict');
     assertChange(kind,row,prior?.row,latest);
     if (latest.events.size >= SHEETS_MAX_EVENTS) throw new SheetsError('schema');
     const base = prior?.revision ?? 0;

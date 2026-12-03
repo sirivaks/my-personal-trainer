@@ -1,4 +1,5 @@
 import { test, expect, type BrowserContext, type Page } from '@playwright/test'
+import { createHash } from 'node:crypto'
 const token = 'fake-token-never-persist-012345678'
 const tokenTwo = 'fake-second-token-never-persist-876543210'
 const picked = 'synthetic-user-selected-file-0123456789'
@@ -8,13 +9,13 @@ const scope = 'https://www.googleapis.com/auth/drive.file'
 const subject = 'synthetic-owner-111'
 const header = ['schema_version','operation_id','subject','kind','entity_id','base_version','action','timestamp','payload']
 
-type Options={oauth?:'allow'|'deny';sheetStatus?:200|401|403;shared?:boolean;writes?:boolean;loseFirstAppendResponse?:boolean;loseCreateResponse?:boolean;commitThenLoseCreateResponse?:boolean;expiresIn?:number;ambiguousFiles?:boolean}
-type MockLedger = {appendRows:unknown[][];createdFiles:Set<string>}
+type Options={oauth?:'allow'|'deny';sheetStatus?:200|401|403;shared?:boolean;writes?:boolean;loseFirstAppendResponse?:boolean;loseCreateResponse?:boolean;commitThenLoseCreateResponse?:boolean;expiresIn?:number;ambiguousFiles?:boolean;overrideBinding?:Record<string,string>|null;lookupIncomplete?:boolean;wrongLedgerSubject?:boolean}
+type MockLedger = {appendRows:unknown[][];createdFiles:Set<string>;bindings:Map<string,Record<string,string>>}
 async function setup(context:BrowserContext,options:Options={},ledger?:MockLedger) {
   const external: {url:URL,auth:string|undefined,method:string}[]=[]
   const unexpected:string[]=[]
-  const state=ledger??{appendRows:[],createdFiles:new Set<string>()};
-  const {appendRows,createdFiles}=state;
+  const state=ledger??{appendRows:[],createdFiles:new Set<string>(),bindings:new Map<string,Record<string,string>>()};
+  const {appendRows,createdFiles,bindings}=state;
   const workbookTitle=options.writes?'Eluniva Synthetic Write QA':title;
   const fakeSdk=`
   (() => {
@@ -39,7 +40,7 @@ async function setup(context:BrowserContext,options:Options={},ledger?:MockLedge
     const url=new URL(req.url());
     if(['127.0.0.1','localhost'].includes(url.hostname))return route.continue();
     if(req.method()==='OPTIONS'&&url.hostname.endsWith('.googleapis.com'))return route.fulfill({status:204,headers:{
-      'Access-Control-Allow-Origin':'*','Access-Control-Allow-Methods':'GET,POST,PUT,OPTIONS','Access-Control-Allow-Headers':'authorization,content-type'}});
+      'Access-Control-Allow-Origin':'*','Access-Control-Allow-Methods':'GET,POST,PUT,PATCH,OPTIONS','Access-Control-Allow-Headers':'authorization,content-type'}});
     const auth=(await req.allHeaders()).authorization;
     external.push({url,auth,method:req.method()});
     if(url.hostname==='accounts.google.com'&&url.pathname.includes('/gsi/client')||/^(apis|www)\.google\.com$/.test(url.hostname)&&/(\/js\/api\.js|\/picker)/.test(url.pathname)){
@@ -48,6 +49,8 @@ async function setup(context:BrowserContext,options:Options={},ledger?:MockLedge
     const json=(value:unknown,status=200)=>route.fulfill({status,contentType:'application/json',headers:{'access-control-allow-origin':'*'},body:JSON.stringify(value)});
     const second=auth==='Bearer '+tokenTwo;
     const currentFile=second?otherFile:picked;
+    const owner=second?'synthetic-owner-222':subject;
+    const environment=options.writes?'synthetic-write':'synthetic-read';
     if(url.hostname==='sheets.googleapis.com'&&url.pathname==='/v4/spreadsheets'&&req.method()==='POST'){
       if(options.loseCreateResponse)return route.abort();
       expect(req.postDataJSON().properties.title).toBe(workbookTitle);
@@ -59,12 +62,21 @@ async function setup(context:BrowserContext,options:Options={},ledger?:MockLedge
     if(url.hostname==='www.googleapis.com'&&url.pathname==='/drive/v3/files'){
       expect(url.searchParams.get('q')).toContain("name = '"+workbookTitle+"'");
       expect(url.searchParams.get('q')).toContain("'me' in owners");
+      expect(url.searchParams.get('q')).toContain("appProperties has { key='elunivaEnvironment' and value='"+environment+"' }");
       expect(url.searchParams.get('fields')).toBe('nextPageToken,incompleteSearch,files(id)');
-      return json({files:options.ambiguousFiles?[{id:picked},{id:otherFile}]:createdFiles.has(currentFile)?[{id:currentFile}]:[]});
+      return json({incompleteSearch:!!options.lookupIncomplete,files:options.ambiguousFiles?[{id:picked},{id:otherFile}]:createdFiles.has(currentFile)?[{id:currentFile}]:[]});
     }
     if(url.hostname.endsWith('.googleapis.com')&&url.pathname.includes('/drive/')&&url.pathname.includes('/files/'+currentFile)){
       if(url.pathname.includes('/permissions'))return json({permissions:options.shared?[{id:'any',type:'anyone',role:'reader'}]:[{id:'owner',type:'user',emailAddress:'synthetic@example.invalid',role:'owner'}]});
-      return json({id:currentFile,name:workbookTitle,mimeType:'application/vnd.google-apps.spreadsheet',ownedByMe:true,isAppAuthorized:true,owners:[{me:true,emailAddress:'synthetic@example.invalid'}],permissions:options.shared?[{role:'reader',type:'anyone'}]:[{type:'user',role:'owner'}],shared:!!options.shared,capabilities:{canEdit:true},trashed:false});
+      if(req.method()==='PATCH'){
+        expect(url.searchParams.get('fields')).toContain('appProperties');
+        const next=req.postDataJSON().appProperties;
+        expect(next).toEqual({elunivaEnvironment:environment,elunivaSchema:'1',
+          elunivaSubject:createHash('sha256').update(owner).digest('hex')});
+        bindings.set(currentFile,next);
+      }
+      const binding=options.overrideBinding===null?undefined:options.overrideBinding??bindings.get(currentFile);
+      return json({appProperties:binding,id:currentFile,name:workbookTitle,mimeType:'application/vnd.google-apps.spreadsheet',ownedByMe:true,isAppAuthorized:true,owners:[{me:true,emailAddress:'synthetic@example.invalid'}],permissions:options.shared?[{role:'reader',type:'anyone'}]:[{type:'user',role:'owner'}],shared:!!options.shared,capabilities:{canEdit:true},trashed:false});
     }
     if(url.hostname==='sheets.googleapis.com'&&url.pathname.startsWith('/v4/spreadsheets/'+currentFile+'/values/')){
       if(req.method()==='PUT'||req.method()==='POST'){
@@ -74,9 +86,9 @@ async function setup(context:BrowserContext,options:Options={},ledger?:MockLedge
         return json({spreadsheetId:currentFile,updatedCells:9,updatedRange:"'Eluniva_v1'!A1:I1"});
       }
       if(options.sheetStatus&&options.sheetStatus!==200)return json({error:{status:options.sheetStatus===401?'UNAUTHENTICATED':'PERMISSION_DENIED'}},options.sheetStatus);
-      const day='2026-12-07', owner=second?'synthetic-owner-222':subject;
+      const day='2026-12-07';
       const sampleMeal=second?'Synthetic second account lunch':'Synthetic first account lunch';
-      return json({range:"'Eluniva_v1'!A1:I2",values:[header,[1,'fixture-day-2026-12-07',owner,'days',day,0,'save','2026-12-03T00:00:00.000Z',JSON.stringify({date:day,workout:'Lower body strength',meal:sampleMeal})],...appendRows.filter(row=>row[2]===owner)]});
+      return json({range:"'Eluniva_v1'!A1:I2",values:[header,[1,'fixture-day-2026-12-07',options.wrongLedgerSubject?'synthetic-owner-999':owner,'days',day,0,'save','2026-12-03T00:00:00.000Z',JSON.stringify({date:day,workout:'Lower body strength',meal:sampleMeal})],...appendRows.filter(row=>row[2]===owner)]});
     }
     unexpected.push(url.origin+url.pathname);
     return route.abort();
@@ -401,4 +413,59 @@ test('@writes a new browser restores one fixed programme from the same owner-onl
  } finally { await second.close(); }
  expect(mock.appendRows).toHaveLength(1);
  expect(mock.unexpected).toEqual([]);
+});
+
+test('marked synthetic workbook rejects environment, schema and subject mismatches before Sheets access',async({page,context})=>{
+ const opts:Options={};
+ const mock=await setup(context,opts);
+ mock.state.createdFiles.add(picked);
+ const expected={elunivaEnvironment:'synthetic-read',elunivaSchema:'1',
+  elunivaSubject:createHash('sha256').update(subject).digest('hex')};
+ for(const bad of [
+  {...expected,elunivaEnvironment:'personal-fixture'},
+  {...expected,elunivaSchema:'2'},
+  {...expected,elunivaSubject:'wrong-subject'},
+  {elunivaEnvironment:expected.elunivaEnvironment},
+ ]) {
+  opts.overrideBinding=bad;
+  await page.goto('/');
+  await connect(page).click();
+  await expect(page.getByRole('alert')).toBeVisible();
+  await expect(create(page)).toBeHidden();
+ }
+ expect(mock.external.filter(r=>r.url.host==='sheets.googleapis.com')).toHaveLength(0);
+});
+
+test('legacy candidate still has to pass the subject-bound journal check',async({page,context})=>{
+ const mock=await setup(context,{wrongLedgerSubject:true});
+ mock.state.createdFiles.add(picked);
+ await page.goto('/');
+ await connect(page).click();
+ await expect(page.getByRole('alert')).toBeVisible();
+ await expect(page.getByRole('navigation')).toBeHidden();
+ expect(mock.external.some(r=>r.method==='GET'&&r.url.host==='sheets.googleapis.com')).toBe(true);
+ expect(mock.external.some(r=>r.method==='PATCH')).toBe(false);
+});
+
+test('@writes cached workbook ID never bypasses duplicate detection or binding downgrade',async({page,context})=>{
+ const opts:Options={writes:true};
+ const mock=await setup(context,opts);
+ await page.goto('/');
+ await connect(page).click();
+ await create(page).click();
+ await expect(page.getByRole('navigation')).toBeVisible();
+ expect(mock.external.filter(r=>r.method==='PATCH')).toHaveLength(1);
+ await page.reload();
+ opts.ambiguousFiles=true;
+ const before=mock.external.length;
+ await connect(page).click();
+ await expect(page.getByRole('alert')).toContainText(/unambiguously/i);
+ expect(mock.external.slice(before).some(r=>r.url.host==='sheets.googleapis.com')).toBe(false);
+ opts.ambiguousFiles=false;
+ opts.overrideBinding=null;
+ await page.reload();
+ await connect(page).click();
+ await expect(page.getByRole('alert')).toBeVisible();
+ await expect(page.getByRole('navigation')).toBeHidden();
+ expect(mock.external.slice(before).some(r=>r.url.host==='sheets.googleapis.com')).toBe(false);
 });

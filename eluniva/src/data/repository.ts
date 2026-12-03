@@ -1,4 +1,5 @@
 import {openGoogleRepository} from './googleRepository';
+import {allowedGooglePilotOrigin} from './googlePilotOrigin';
 import {createClient} from '@supabase/supabase-js';
 import {demoDays,empty,DEMO_ACCOUNTS,type Account,type Day,type WorkoutLog,type MealLog,type StepLog,type CustomWorkout,type ScheduledWorkout,type Snapshot} from '../domain/models';
 import type {RecordStore, SessionAccess} from '../domain/ports';
@@ -111,7 +112,7 @@ export function openRepository():Repository {
  const mode=import.meta.env.VITE_ELUNIVA_BACKEND?.trim();
  if(mode==='google-sheets'){
   const id=import.meta.env.VITE_GOOGLE_CLIENT_ID?.trim();
-  if(!id||!id.endsWith('.apps.googleusercontent.com'))throw new Error('Set a Google Web OAuth client ID for the synthetic Sheets mode.');
+  if(!id||!allowedGooglePilotOrigin(window.location.origin,id,import.meta.env.DEV))throw new Error('Google synthetic QA is only enabled on its verified local origin.');
   return openGoogleRepository(id,import.meta.env.VITE_ELUNIVA_SYNTHETIC_WRITES==='true');
  }
  if(mode&&mode!=='supabase'&&mode!=='local')throw new Error('Unknown backend selection.');

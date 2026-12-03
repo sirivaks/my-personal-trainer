@@ -7,6 +7,27 @@ export const GIS_URL='https://accounts.google.com/gsi/client';
 const API_DRIVE='https://www.googleapis.com/drive/v3/files/';
 const API_SHEETS='https://sheets.googleapis.com/v4/spreadsheets';
 const USERINFO='https://openidconnect.googleapis.com/v1/userinfo';
+const WORKBOOK_FIELDS='id,name,mimeType,trashed,ownedByMe,isAppAuthorized,shared,permissions(type,role,deleted),appProperties';
+const WORKBOOK_KEYS=['elunivaEnvironment','elunivaSchema','elunivaSubject'] as const;
+type WorkbookBinding=Record<(typeof WORKBOOK_KEYS)[number],string>;
+export type BindingState='legacy'|'bound';
+const object=(value:unknown):value is Record<string,unknown>=>!!value&&typeof value==='object'&&!Array.isArray(value);
+function environmentFor(title:string) {
+ if(title===TEST_WORKBOOK_TITLE)return 'synthetic-read';
+ if(title===WRITE_WORKBOOK_TITLE)return 'synthetic-write';
+ throw new Error('Invalid synthetic workbook title.');
+}
+export async function syntheticWorkbookBinding(subject:string,title:string):Promise<WorkbookBinding>{
+ const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(subject));
+ return {elunivaEnvironment:environmentFor(title),elunivaSchema:'1',
+  elunivaSubject:Array.from(new Uint8Array(bytes),byte=>byte.toString(16).padStart(2,'0')).join('')};
+}
+export function workbookBindingState(appProperties:unknown,expected:WorkbookBinding):BindingState|null{
+ if(appProperties===undefined)return 'legacy';
+ if(!object(appProperties))return null;
+ if(!WORKBOOK_KEYS.some(key=>Object.hasOwn(appProperties,key)))return 'legacy';
+ return WORKBOOK_KEYS.every(key=>appProperties[key]===expected[key])?'bound':null;
+}
 type Grant={access_token?:string;scope?:string;expires_in?:string|number;error?:string};
 type IdClient={initTokenClient(options:{
  client_id:string;scope:string;include_granted_scopes:boolean;
@@ -22,16 +43,16 @@ export const safeId=(value:unknown):value is string=>typeof value==='string'&&/^
 export function ownerOnly(file:unknown,id:string,title=TEST_WORKBOOK_TITLE) {
  if(typeof file!=='object'||!file)return false;
  const row=file as Record<string,unknown>;
- if(row.id!==id||row.name!==title||row.mimeType!=='application/vnd.google-apps.spreadsheet'||row.trashed!==false||row.ownedByMe!==true||row.isAppAuthorized!==true||!Array.isArray(row.permissions)||row.permissions.length!==1)return false;
+ if(row.id!==id||row.name!==title||row.mimeType!=='application/vnd.google-apps.spreadsheet'||row.trashed!==false||row.ownedByMe!==true||row.isAppAuthorized!==true||row.shared===true||!Array.isArray(row.permissions)||row.permissions.length!==1)return false;
  const p=row.permissions[0];
  return p?.type==='user'&&p.role==='owner'&&p.deleted!==true;
 }
 export class SheetsAccessError extends Error {
  constructor(public readonly status:number, message:string){super(message);}
 }
-async function json(url:string,session:Pick<GrantSession,'accessToken'|'controller'|'expiresAt'>,data?:unknown):Promise<unknown>{
+async function json(url:string,session:Pick<GrantSession,'accessToken'|'controller'|'expiresAt'>,data?:unknown,method=data?'POST':'GET'):Promise<unknown>{
  if(session.controller.signal.aborted||Date.now()>=session.expiresAt)throw new SheetsAccessError(401,'Google authorization expired.');
- const response=await fetch(url,{method:data?'POST':'GET',credentials:'omit',cache:'no-store',redirect:'error',
+ const response=await fetch(url,{method,credentials:'omit',cache:'no-store',redirect:'error',
   headers:{Authorization:'Bearer '+session.accessToken,...(data?{'Content-Type':'application/json'}:{})},
   signal:AbortSignal.any([session.controller.signal,AbortSignal.timeout(15000)]),...(data?{body:JSON.stringify(data)}:{})});
  if(session.controller.signal.aborted||Date.now()>=session.expiresAt)throw new SheetsAccessError(401,'Google authorization expired.');
@@ -78,21 +99,30 @@ export async function authorizeGoogle(clientId:string,controller:AbortController
  if(!safeId(sub)||controller.signal.aborted)throw new Error('Google account could not be verified.');
  return {...grant,account:{id:sub,name:'Google test account'}};
 }
-export async function verifyCreatedSheet(session:GrantSession,id:string,title=TEST_WORKBOOK_TITLE):Promise<void>{
+export async function verifyCreatedSheet(session:GrantSession,id:string,title=TEST_WORKBOOK_TITLE,requireBound=false):Promise<BindingState>{
  if(!safeId(id))throw new Error('Invalid test workbook identity.');
- const f='id,name,mimeType,trashed,ownedByMe,isAppAuthorized,permissions(type,role,deleted)';
- const file=await json(API_DRIVE+encodeURIComponent(id)+'?fields='+encodeURIComponent(f),session);
- if(!ownerOnly(file,id,title))throw new Error('This workbook is not a verified owner-only Eluniva test spreadsheet.');
+ const file=await json(API_DRIVE+encodeURIComponent(id)+'?fields='+encodeURIComponent(WORKBOOK_FIELDS),session);
+ const expected=await syntheticWorkbookBinding(session.account.id,title);
+ const binding=object(file)?workbookBindingState(file.appProperties,expected):null;
+ if(!ownerOnly(file,id,title)||!binding||(requireBound&&binding!=='bound'))
+  throw new Error('This workbook is not a verified owner-only Eluniva test spreadsheet.');
+ return binding;
 }
-/**
- * Bounded cross-device lookup for the two named synthetic workbooks only.
- * The caller separately verifies owner-only permissions and validates the
- * subject-bound synthetic ledger before admitting the selected file.
- */
+/** Mark only a newly created and owner-verified synthetic workbook; never migrate an existing file. */
+export async function bindNewTestSheet(session:GrantSession,id:string,title:string):Promise<void>{
+ const state=await verifyCreatedSheet(session,id,title);
+ if(state==='bound')return;
+ const appProperties=await syntheticWorkbookBinding(session.account.id,title);
+ const file=await json(API_DRIVE+encodeURIComponent(id)+'?fields='+encodeURIComponent(WORKBOOK_FIELDS),session,{appProperties},'PATCH');
+ if(!ownerOnly(file,id,title)||!object(file)||workbookBindingState(file.appProperties,appProperties)!=='bound')
+  throw new Error('The private workbook identity could not be confirmed.');
+}
+/** Bounded lookup of this account's app-authorized synthetic QA workbooks under drive.file. */
 export async function findTestSheet(session:GrantSession,title:string):Promise<string|null>{
- if(title!==TEST_WORKBOOK_TITLE&&title!==WRITE_WORKBOOK_TITLE)throw new Error('Invalid synthetic workbook title.');
+ const environment=environmentFor(title);
  const query=new URLSearchParams({
-  q:"trashed = false and 'me' in owners and mimeType = 'application/vnd.google-apps.spreadsheet' and name = '"+title+"'",
+  q:"trashed = false and 'me' in owners and mimeType = 'application/vnd.google-apps.spreadsheet' and (name = '"+title+
+    "' or appProperties has { key='elunivaEnvironment' and value='"+environment+"' })",
   spaces:'drive',corpora:'user',pageSize:'2',fields:'nextPageToken,incompleteSearch,files(id)',
  });
  const body=await json(API_DRIVE.slice(0,-1)+'?'+query,session) as
