@@ -60,15 +60,15 @@ export function App({repo}:{repo:Repository}){
  if(initial)return <main><h1>Eluniva</h1><p role="status">Opening your journal…</p></main>;
  if(account)return <Journal key={account.id} account={account} repo={repo} signOut={signOut} sessionError={error}/>;
  const onSubmit=(e:FormEvent<HTMLFormElement>)=>{e.preventDefault();const data=new FormData(e.currentTarget);void signIn(String(data.get('email')),String(data.get('password')));};
- return <div className="sign-page"><header className="el-compact-header"><div className="el-brand"><Wordmark/><span className="el-demo-badge">Demo</span></div></header><main>
+ return <div className="sign-page"><header className="el-compact-header"><div className="el-brand"><Wordmark/></div></header><main>
   <section className="el-hero">
    <p className="el-kicker">Move · Nourish · Reflect</p>
    <h1>Room for a good day.</h1>
-   <p>Explore with fictional entries only. Do not enter personal health information.</p>
+   <p>Demo only. Use sample entries, not personal health information.{repo.mode==='local'&&' Saved in this browser.'}</p>
    <EditorialPhoto/>
    {error&&<p role="alert">{error}</p>}
    {repo.mode==='local'?<div className="row">{DEMO_ACCOUNTS.map(a=><button key={a.id} disabled={pending} onClick={()=>void signIn(a.id)}>Enter as {a.name}</button>)}</div>
-    :repo.mode==='sheets'?<section aria-label="Private Google Sheets connection"><p>Authorize only an Eluniva-created test workbook. Your existing files are not opened. {repo.readOnly?'This connection reads fictional records only.':'This separate write-test workbook is for fictional records only. Use one device at a time.'}</p>
+    :repo.mode==='sheets'?<section aria-label="Private Google Sheets connection"><p>{repo.readOnly?'Open a private test sheet to read sample entries.':'Use a private test sheet for sample entries on one device at a time.'} Your existing files won’t be opened.</p>
      {canCreate?<><button type="button" disabled={pending} onClick={()=>void connectGoogle(true)}>Create private test sheet</button> <button className="el-link" type="button" disabled={pending} onClick={()=>{void repo.signOut();setCanCreate(false);}}>Cancel</button></>
      :<button type="button" disabled={pending||!googleReady} onClick={()=>void connectGoogle()}>Connect Google</button>}
     </section>
@@ -80,7 +80,6 @@ function Journal({account,repo,signOut,sessionError}:{account:Account;repo:Repos
  const [snapshot,setSnapshot]=useState<Snapshot|null>(null);
  const [route,setRoute]=useState(routeNow);
  const [date,setDate]=useState(DEMO_DATE);
- const [quick,setQuick]=useState(false);
  const [featureView,setFeatureView]=useState<'atelier'|'week'|'detail'>('atelier');
  const [fault,setFault]=useState(false);
  const [reload,resetLoad]=useState(0);
@@ -109,13 +108,13 @@ function Journal({account,repo,signOut,sessionError}:{account:Account;repo:Repos
   return ()=>{valid=false;};
  },[account.id,repo,reload]);
  useEffect(()=>{
-  const onHash=()=>{setRoute(routeNow());setQuick(false);};
+  const onHash=()=>setRoute(routeNow());
   window.addEventListener('hashchange',onHash);
   return ()=>window.removeEventListener('hashchange',onHash);
  },[]);
  function go(next:Route, view:'atelier'|'week'|'detail'='atelier'){
   if(next==='Fitness')setFeatureView(view);
-  setQuick(false);setRoute(next);window.location.hash=next.toLowerCase();window.scrollTo(0,0);
+  setRoute(next);window.location.hash=next.toLowerCase();window.scrollTo(0,0);
  }
  async function save<K extends 'workouts'|'meals'|'steps'|'custom'|'scheduled'>(key:K,row:Snapshot[K][number]) {
   if(key==='workouts'){const log=row as Snapshot['workouts'][number];if(log.outcome!=='stopped'&&blocked.current.has(log.date))throw new Error('Session stopped');}
@@ -138,19 +137,17 @@ function Journal({account,repo,signOut,sessionError}:{account:Account;repo:Repos
  return <div className="el-journal-shell">
   <a className="skip" href="#journal" onClick={e=>{e.preventDefault();document.getElementById('journal')?.focus();}}>Skip to content</a>
   <header className="el-compact-header">
-   <div className="el-brand"><Wordmark/><button type="button" className="el-demo-badge" aria-label="Demo: data and storage" onClick={()=>go('More')}>Demo</button></div>
+   <div className="el-brand"><Wordmark/></div>
    <div className="el-date-actions">
     <div className="el-date-field">
      <span className="el-date-text" aria-hidden="true"><JournalIcon name="Calendar"/><time dateTime={date}>{journalDateLabel(date)}</time></span>
      <input id="journal-date" type="date" aria-label="Journal date" value={date} onChange={e=>canDate(e.target.value)}
       onClick={e=>{if(e.detail===0)return;try{e.currentTarget.showPicker?.();}catch{/* Native input still handles picker access. */}}}/>
     </div>
-    {date!==DEMO_DATE&&<button type="button" className="el-link el-return-today" onClick={()=>canDate(DEMO_DATE)}>Back to demo day</button>}
+    {route!=='Nutrition'&&date!==DEMO_DATE&&<button type="button" className="secondary el-return-today" onClick={()=>canDate(DEMO_DATE)}>Back to demo day</button>}
    </div>
-   {!repo.readOnly&&<button type="button" className="el-quick" aria-expanded={quick} aria-controls="quick-entry" onClick={()=>setQuick(!quick)}>Quick log</button>}
   </header>
   <main id="journal" tabIndex={-1}>
-   {quick&&<section id="quick-entry" className="el-log-panel" aria-label="Quick log"><StepsEntry key={date} date={date} steps={steps} saveSteps={log=>save('steps',log)}/><button className="el-link" onClick={()=>go('Nutrition')}>Open meal journal</button></section>}
    {fault&&<div role="alert"><p>Could not open records. No changes were made.</p><button onClick={()=>resetLoad(x=>x+1)}>Retry</button></div>}
    {!snapshot&&!fault&&<p role="status">Opening your records…</p>}
    {sessionError&&<p role="alert">{sessionError}</p>}
@@ -158,7 +155,7 @@ function Journal({account,repo,signOut,sessionError}:{account:Account;repo:Repos
    {snapshot&&route==='Fitness'&&<Fitness readOnly={repo.readOnly} key={featureView} date={date} today={DEMO_DATE} days={effectiveDays} scheduledWorkouts={snapshot.scheduled} safetyBlocks={safetyBlocks} blockDate={blockDate} scheduleCustom={async (d,w)=>{if(d<=DEMO_DATE||!snapshot.days.some(day=>day.date===d)||snapshot.workouts.some(actual=>actual.date===d)||snapshot.scheduled.some(existing=>existing.date===d)||blocked.current.has(d))throw new Error('Date no longer eligible');await save('scheduled',{id:crypto.randomUUID(),templateId:w.id,date:d,name:w.name,exercises:[...w.exercises]});}} logs={snapshot.workouts} saveWorkout={log=>save('workouts',log)} removeWorkout={id=>remove('workouts',id)} onDateChange={canDate} initialView={featureView} customWorkouts={snapshot.custom} saveCustomWorkouts={async routines=>{for(const routine of routines)if(JSON.stringify(snapshot.custom.find(r=>r.id===routine.id))!==JSON.stringify(routine))await save('custom',routine);}}/>}
    {snapshot&&route==='Nutrition'&&<Nutrition readOnly={repo.readOnly} date={date} meals={snapshot.meals} plannedMeal={current?.meal??null} saveMeal={log=>save('meals',log)} removeMeal={id=>remove('meals',id)}/>}
    {snapshot&&route==='Progress'&&<Progress snapshot={snapshot}/>}
-   {route==='More'&&<section className="el-section"><h1>More</h1><p>Signed in as {account.name}.</p><h2>Data &amp; storage</h2>{repo.mode==='sheets'&&<p>Private Google Sheets is connected for fictional test records.</p>}<p>{repo.mode==='local'?'These fictional entries are stored only in this browser.':repo.mode==='sheets'?(repo.readOnly?'Only the private synthetic workbook is connected; nothing is written to it from these screens.':'Save, edit and delete only fictional test records here. Deleted entries disappear from Eluniva but remain in the workbook history.'):'This review uses a local database. Do not enter personal records.'}</p>{repo.exportRecords&&<div><button disabled={!snapshot} onClick={async()=>{try{setExportError(false);const data=await repo.exportRecords?.(account.id);const url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='eluniva-synthetic-export.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}catch{setExportError(true);}}}>Export synthetic records</button>{exportError&&<p role="alert">Export could not be verified.</p>}</div>}<button disabled={leaving} onClick={async()=>{if(activeWrite.current){return;}setLeaving(true);await signOut();if(mounted.current)setLeaving(false);}}>{repo.mode==='sheets'?'Disconnect Google Sheets':'Sign out'}</button></section>}
+   {route==='More'&&<section className="el-section"><h1>More</h1><p>Signed in as {account.name}.</p><h2>Data &amp; storage</h2><p className="el-settings-note">Demo only. Do not enter personal health information.</p>{repo.mode==='sheets'&&<p>Private Google Sheets is connected for fictional test records.</p>}<p>{repo.mode==='local'?'These fictional entries are stored only in this browser.':repo.mode==='sheets'?(repo.readOnly?'Read-only. Changes aren’t saved to this sheet.':'Deleted entries are hidden here but remain in the test sheet’s history.'):'Sample entries are stored in the local test database.'}</p>{snapshot&&!repo.readOnly&&<details className="el-steps-fold"><summary>Manual steps</summary><div className="el-log-panel"><StepsEntry key={date} date={date} steps={steps} saveSteps={log=>save('steps',log)}/></div></details>}{repo.exportRecords&&<div><button disabled={!snapshot} onClick={async()=>{try{setExportError(false);const data=await repo.exportRecords?.(account.id);const url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='eluniva-synthetic-export.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}catch{setExportError(true);}}}>Export synthetic records</button>{exportError&&<p role="alert">Export could not be verified.</p>}</div>}<button disabled={leaving} onClick={async()=>{if(activeWrite.current){return;}setLeaving(true);await signOut();if(mounted.current)setLeaving(false);}}>{repo.mode==='sheets'?'Disconnect Google Sheets':'Sign out'}</button></section>}
   </main>
   <BottomNavigation items={destinations} current={route} onSelect={go}/>
  </div>;
@@ -171,14 +168,14 @@ function Home({date,current,snapshot,go,blocked}:{blocked:boolean;date:string;cu
     <button className="el-primary" onClick={()=>go('Fitness','detail')}>{blocked||work?.outcome==='stopped'?'View workout safety status':current?.workout?(date===DEMO_DATE?'View today’s workout':'View selected day’s workout'):'See fitness options'}</button></section>
   <section className="el-section" aria-labelledby="numbers"><h2 id="numbers">{date===DEMO_DATE?'Today in numbers':'Selected day in numbers'}</h2><dl className="el-metrics">
    <div><dt>Steps</dt><dd><span className="el-metric-value">{steps?.steps.toLocaleString()??'—'}</span><span className="el-metric-meta">{steps?'Manual entry':'Not logged'}</span></dd></div>
-   <div><dt>Calories eaten</dt><dd><span className="el-metric-value">{energy.value??'—'}</span><span className="el-metric-meta">{energy.known?energy.known+' of '+energy.all+' logs':'No supplied values'}</span></dd></div>
-   <div><dt>Protein</dt><dd><span className="el-metric-value">{protein.value===null?'—':protein.value+' g'}</span><span className="el-metric-meta">{protein.known?protein.known+' of '+protein.all+' logs':'No supplied values'}</span></dd></div>
+   <div><dt>Calories eaten</dt><dd><span className="el-metric-value">{energy.value??'—'}</span><span className="el-metric-meta">{energy.known?energy.known+' of '+energy.all+' logs':'Not logged'}</span></dd></div>
+   <div><dt>Protein</dt><dd><span className="el-metric-value">{protein.value===null?'—':protein.value+' g'}</span><span className="el-metric-meta">{protein.known?protein.known+' of '+protein.all+' logs':'Not logged'}</span></dd></div>
   </dl></section>
   <section className="el-section"><h2>Your day</h2><ul className="el-agenda">
    <li><span className="el-daypart">Morning</span><span>{current?.workout??(current?'Rest and recovery':'No workout planned')}{blocked||work?.outcome==='stopped'?' · stopped':work?.outcome==='completed'?' · recorded':''}</span></li>
    <li><span className="el-daypart">Midday</span><span>{current?.meal??'No meal planned'}</span></li>
    <li><span className="el-daypart">Evening</span><span>Review the day at your own pace.</span></li>
-  </ul><div className="row"><button className="el-link" onClick={()=>go('Fitness','week')}>View the training week</button><button className="el-link" onClick={()=>go('Nutrition')}>Open meal journal</button></div></section>
+  </ul></section>
  </>;
 }
 function Progress({snapshot}:{snapshot:Snapshot}){
@@ -187,7 +184,7 @@ function Progress({snapshot}:{snapshot:Snapshot}){
  const protein=total(snapshot.meals.map(r=>r.protein));
  return <section className="el-section"><p className="el-kicker">The record</p><h1>Progress</h1>
   <p>{observed.length?observed.length+' days with records. This is coverage, not a trend.':'No saved records yet. Missing days are not scored.'}</p>
-  <ul className="el-agenda"><li><span>Workouts</span><span>{complete} completed or modified</span></li><li><span>Meal logs</span><span>{snapshot.meals.length}</span></li><li><span>Protein</span><span>{protein.value===null?'No supplied values':protein.value+' g across '+protein.known+' of '+protein.all+' meal logs'}</span></li><li><span>Steps</span><span>{snapshot.steps.length?snapshot.steps.reduce((sum,r)=>sum+r.steps,0).toLocaleString()+' from '+snapshot.steps.length+' manually logged days':'No manual step records'}</span></li></ul>
+  <ul className="el-agenda"><li><span>Workouts</span><span>{complete} completed or modified</span></li><li><span>Meal logs</span><span>{snapshot.meals.length}</span></li><li><span>Protein</span><span>{protein.value===null?'Not logged':protein.value+' g across '+protein.known+' of '+protein.all+' meal logs'}</span></li><li><span>Steps</span><span>{snapshot.steps.length?snapshot.steps.reduce((sum,r)=>sum+r.steps,0).toLocaleString()+' from '+snapshot.steps.length+' manually logged days':'No manual step records'}</span></li></ul>
   {observed.length>0&&<><h2>Recorded dates</h2><ul>{observed.map(day=><li key={day}><time dateTime={day}>{dateLabel(day)}</time></li>)}</ul></>}
  </section>;
 }

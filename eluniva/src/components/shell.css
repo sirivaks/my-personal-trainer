@@ -10,10 +10,11 @@
 .el-date-text svg{flex:none;inline-size:1.1em;block-size:1.1em}
 .el-date-field input{position:absolute;inset:0;inline-size:100%;block-size:100%;min-inline-size:0;min-block-size:44px;margin:0;padding:0;opacity:0;cursor:pointer;color-scheme:light}
 .el-date-field input::-webkit-calendar-picker-indicator{position:absolute;inset:0;inline-size:auto;block-size:auto;margin:0;cursor:pointer}
-.el-demo-badge{display:inline-flex;align-items:center;justify-content:center;min-block-size:44px;padding:0 .4rem;border:0;background:transparent;color:var(--el-muted);font-size:.75rem;font-weight:500;letter-spacing:0;line-height:1.4}
-button.el-demo-badge{text-decoration:underline;text-decoration-color:var(--el-hairline);text-underline-offset:.25em}
-.el-return-today,.el-compact-header .el-quick{font-size:.8125rem;line-height:1.4}
-.el-compact-header .el-quick{margin-inline-start:auto}
+.el-return-today{font-size:.8125rem;line-height:1.4}
+.el-settings-note{color:var(--el-muted)}
+.el-steps-fold{margin-block:.8rem}
+.el-steps-fold>summary{cursor:pointer;min-height:44px;padding-block:.65rem;font-weight:600}
+.el-steps-fold>summary:focus-visible{outline:3px solid var(--el-focus);outline-offset:2px}
 .utility{flex-wrap:wrap}
 .el-bottom-nav{
  z-index:2;

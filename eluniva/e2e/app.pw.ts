@@ -4,8 +4,8 @@ import smoke from './app-smoke.cjs'
 const { button, enter, tab, steps, meals, signOut, layout, upright, mealName } = smoke
 
 async function observeSeededWeek(page: Page) {
-  await tab(page, 'Home')
-  await button(page, 'View the training week').click()
+  await tab(page, 'Fitness')
+  await button(page, 'Training calendar').click()
   await expect(page.getByRole('group',{name:'Choose a training day'}).getByRole('button')).toHaveCount(7)
 }
 
@@ -15,6 +15,9 @@ async function workout(page: Page, stop: boolean) {
   await upright(page)
   await button(page, 'Begin workout').click()
   await upright(page)
+  await button(page, 'Pause workout').click()
+  await expect(button(page,'Resume workout')).toBeVisible()
+  await expect(button(page,'Finish workout')).toHaveCount(0)
   if (stop) {
     await button(page, 'Safety stop').click()
     await expect(page.getByText('Stop recorded.', { exact: true })).toBeVisible()
@@ -22,6 +25,8 @@ async function workout(page: Page, stop: boolean) {
       await expect(button(page, label)).toHaveCount(0)
     }
   } else {
+    await button(page, 'Resume workout').click()
+    await expect(button(page,'Pause workout')).toBeVisible()
     await button(page, 'Finish workout').click()
     await expect(page.getByText('Workout record saved.', { exact: true })).toBeVisible()
   }
@@ -169,7 +174,7 @@ test('history corrections keep the same workout and preserve unknown values and 
   expect(await stored()).toEqual([{...original,exercises:[{name:original.exercises[0].name,sets:4,reps:null,loadKg:0}]}])
 })
 
-test('mobile navigation stays reachable and leaves the final journal action unobscured', async ({page}) => {
+test('mobile navigation stays reachable and leaves the final journal item unobscured', async ({page}) => {
   const routes = ['Home', 'Fitness', 'Nutrition', 'Progress', 'More'];
   await page.goto('/');
   await enter(page,'Rowan');
@@ -204,7 +209,7 @@ test('mobile navigation stays reachable and leaves the final journal action unob
       }
     }
     await nav.getByRole('button',{name:'Home',exact:true}).click();
-    const lastAction=page.locator('main').getByRole('button',{name:'Open meal journal',exact:true});
+    const lastAction=page.locator('main .el-agenda').getByRole('listitem').last();
     await expect(lastAction).toBeVisible();
     const navTop=(await nav.boundingBox())!.y;
     await page.evaluate(()=>window.scrollTo(0,document.documentElement.scrollHeight));
@@ -214,7 +219,8 @@ test('mobile navigation stays reachable and leaves the final journal action unob
     expect(await page.evaluate(()=>scrollY)).toBeGreaterThan(0);
     expect(navBounds.y+navBounds.height).toBeCloseTo(height,0);
     expect(actionBounds.y+actionBounds.height).toBeLessThanOrEqual(navBounds.y-2);
-    await lastAction.click({trial:true});
+    await lastAction.scrollIntoViewIfNeeded();
+    expect(await lastAction.evaluate(el=>{const r=el.getBoundingClientRect();const hit=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);return !!hit&&el.contains(hit)})).toBe(true);
     expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width+1);
   }
 });
@@ -224,9 +230,9 @@ test('mobile date is keyboard-reachable; aligned metrics and demo records retain
   await page.goto('/');
   await enter(page,'Rowan');
   const header=page.locator('header');
-  await expect(header.getByRole('button',{name:/^Demo: data and storage$/i})).toBeVisible();
+  await expect(header.getByRole('button',{name:/^Demo: data and storage$/i})).toHaveCount(0);
   await expect(header).not.toContainText(/Daily journal|Journal date|saved in this browser|private google sheets/i);
-  await header.getByRole('button',{name:/^Demo: data and storage$/i}).click();
+  await tab(page,'More');
   await expect(page.getByRole('heading',{name:/^Data & storage$/i})).toBeVisible();
   await expect(page.locator('main')).toContainText(/fictional entries are stored only in this browser/i);
   await tab(page,'Home');
@@ -247,6 +253,9 @@ test('mobile date is keyboard-reachable; aligned metrics and demo records retain
   await date.fill('2026-12-09');
   await expect(date).toHaveValue('2026-12-09');
   await expect(page.getByRole('heading',{name:'Selected day in numbers',exact:true})).toBeVisible();
+  await tab(page,'Nutrition');
+  await expect(button(page,'Back to demo day')).toHaveCount(0);
+  await expect(date).toHaveValue('2026-12-09');
   await steps(page,'6142');
   const metrics=page.locator('.el-metrics');
   const metricBoxes=await metrics.locator(':scope > div').evaluateAll(cells=>cells.map(cell=>{
@@ -269,4 +278,165 @@ test('mobile date is keyboard-reachable; aligned metrics and demo records retain
   await expect(nav.getByRole('button',{name:'Home',exact:true})).toHaveAttribute('aria-current','page');
   await date.fill('2026-12-09');
   await expect(metrics).toContainText(/6,?142/);
+});
+
+
+test('only contextual workout controls remain, and guide numbering does not collide at narrow widths', async ({page})=>{
+  await page.goto('/');
+  await expect(page.locator('main')).toContainText(/fictional|demo/i);
+  await enter(page,'Rowan');
+  await tab(page,'Home');
+  const removed=()=>page.getByRole('button',{name:/^(?:Quick log|View the training week|Open meal journal|Log low readiness|Preview shorter session|Adjust session)$/i});
+  await expect(removed()).toHaveCount(0);
+  for(const [width,scale] of [[320,100],[390,100],[320,200]]){
+    await page.setViewportSize({width,height:800});
+    await page.evaluate(size=>{document.documentElement.style.fontSize=size+'%'},scale);
+    await tab(page,'Home');
+    await button(page,'View today’s workout').click();
+    await expect(removed()).toHaveCount(0);
+    const dateLabel=(await page.locator('header .el-date-text time').textContent())!.trim();
+    expect(dateLabel).not.toBe('');
+    await expect(page.locator('.workout-header')).not.toContainText(dateLabel);
+    const back=button(page,'Back to week');
+    await expect(back).toBeVisible();
+    expect(await back.innerText()).not.toContain('Back to week');
+    const rows=page.locator('.fit-exercise-row');
+    expect(await rows.count()).toBeGreaterThan(0);
+    const positions=await rows.evaluateAll(elements=>elements.map(row=>{
+      const box=(selector:string)=>row.querySelector(selector)!.getBoundingClientRect();
+      return {row:row.getBoundingClientRect().toJSON(), n:box('.fit-exercise-number').toJSON(), name:box('.fit-exercise-name').toJSON(), chevron:box('.fit-exercise-chevron').toJSON()};
+    }));
+    for(const {row,n,name,chevron} of positions){
+      expect(n.width).toBeGreaterThan(0);
+      expect(chevron.width).toBeGreaterThan(0);
+      expect(n.left).toBeGreaterThanOrEqual(row.left-1);
+      expect(n.right).toBeLessThanOrEqual(name.left+1);
+      expect(name.right).toBeLessThanOrEqual(chevron.left+1);
+      expect(chevron.right).toBeLessThanOrEqual(row.right+1);
+    }
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width+1);
+    await back.click();
+    await expect(page.getByRole('group',{name:'Choose a training day'})).toBeVisible();
+    await expect(removed()).toHaveCount(0);
+  }
+});
+
+test('ordinary exit does not save a workout, while a paused safety stop persists and never resumes',async({page})=>{
+  await page.goto('/');
+  await enter(page,'Rowan');
+  await button(page,'View today’s workout').click();
+  await button(page,'Begin workout').click();
+  await button(page,'Pause workout').click();
+  await expect(button(page,'Resume workout')).toBeVisible();
+  await expect(button(page,'Safety stop')).toBeVisible();
+  await button(page,'Exit workout').click();
+  await button(page,'Keep workout').click();
+  await expect(button(page,'Resume workout')).toBeVisible();
+  await expect(button(page,'Finish workout')).toHaveCount(0);
+  const workouts=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('eluniva:synthetic:data:v1:rowan')??'{}').workouts??[]);
+  expect(await workouts()).toEqual([]);
+  await button(page,'Exit workout').click();
+  await button(page,'Confirm exit').click();
+  await expect(button(page,'Begin workout')).toBeVisible();
+  expect(await workouts()).toEqual([]);
+  await button(page,'Begin workout').click();
+  await button(page,'Pause workout').click();
+  await button(page,'Safety stop').click();
+  await expect(page.getByText('Stop recorded.',{exact:true})).toBeVisible();
+  await expect(page.getByRole('region',{name:'Workout safety',exact:true})).toBeVisible();
+  expect(await workouts()).toHaveLength(1);
+  expect((await workouts())[0].outcome).toBe('stopped');
+  await page.reload();
+  await tab(page,'Home');
+  await button(page,'View workout safety status').click();
+  await expect(page.getByRole('region',{name:'Workout safety',exact:true})).toBeVisible();
+  await expect(page.getByRole('button',{name:/^(?:Begin|Resume|Finish) workout$/i})).toHaveCount(0);
+  expect(await workouts()).toHaveLength(1);
+});
+
+test('nutrition keeps prior dates on an edited record without duplicating the selected date',async({page})=>{
+  await page.goto('/');
+  await enter(page,'Rowan');
+  await tab(page,'Nutrition');
+  const date = page.getByLabel('Journal date',{exact:true});
+  const meals = () => page.evaluate(() => JSON.parse(localStorage.getItem('eluniva:synthetic:data:v1:rowan')??'{}').meals??[]);
+  await page.getByLabel('Meal name',{exact:true}).fill('Synthetic dated meal');
+  await button(page,'Log meal').click();
+  await expect(page.getByText('Meal logged.',{exact:true})).toBeVisible();
+  const [original]=await meals();
+  expect(original.date).toBe('2026-12-07');
+  const entry=page.locator('article').filter({hasText:'Synthetic dated meal'});
+  await expect(entry).toHaveCount(1);
+  await expect(entry.locator('time')).toHaveCount(0);
+  await date.fill('2026-12-09');
+  await expect(button(page,'Back to demo day')).toHaveCount(0);
+  await expect(entry.locator('time')).toHaveAttribute('datetime','2026-12-07');
+  await entry.getByRole('button',{name:'Edit',exact:true}).click();
+  await page.getByLabel('Portion (optional)',{exact:true}).fill('1 bowl');
+  await button(page,'Save edit').click();
+  await expect(page.getByText('Meal updated.',{exact:true})).toBeVisible();
+  expect(await meals()).toEqual([{...original,portion:'1 bowl'}]);
+});
+
+test('changing the journal date pauses active training and cannot move a workout record',async({page})=>{
+  await page.goto('/');
+  await enter(page,'Rowan');
+  await button(page,'View today’s workout').click();
+  await button(page,'Begin workout').click();
+  await page.getByText('Record exercise details',{exact:true}).click();
+  await page.getByLabel('Actual sets').fill('3');
+  const date=page.getByLabel('Journal date',{exact:true});
+  await date.fill('2026-12-09');
+  await expect(page.getByRole('heading',{name:'Workout paused.',exact:true})).toBeVisible();
+  await expect(button(page,'Resume workout')).toHaveCount(0);
+  await expect(button(page,'Finish workout')).toHaveCount(0);
+  await button(page,'Return to workout date').click();
+  await expect(date).toHaveValue('2026-12-07');
+  await expect(button(page,'Finish workout')).toHaveCount(0);
+  await button(page,'Resume workout').click();
+  await page.getByText('Record exercise details',{exact:true}).click();
+  await expect(page.getByLabel('Actual sets')).toHaveValue('3');
+  await button(page,'Finish workout').click();
+  await expect(page.getByText('Workout record saved.',{exact:true})).toBeVisible();
+  const workouts=await page.evaluate(()=>JSON.parse(localStorage.getItem('eluniva:synthetic:data:v1:rowan')??'{}').workouts);
+  expect(workouts).toHaveLength(1);
+  expect(workouts[0]).toMatchObject({date:'2026-12-07',outcome:'completed',exercises:[{sets:3}]});
+});
+
+test('intentional rest stays distinct from a safety stop and leaves the seeded plan intact',async({page})=>{
+  await page.goto('/');
+  await enter(page,'Rowan');
+  await button(page,'View today’s workout').click();
+  await button(page,'Choose rest').click();
+  await expect(page.getByRole('heading',{name:'Intentional recovery',exact:true})).toBeVisible();
+  await button(page,'Confirm rest').click();
+  await expect(page.getByText('Workout record saved.',{exact:true})).toBeVisible();
+  const workouts=await page.evaluate(()=>JSON.parse(localStorage.getItem('eluniva:synthetic:data:v1:rowan')??'{}').workouts);
+  expect(workouts).toHaveLength(1);
+  expect(workouts[0]).toMatchObject({date:'2026-12-07',outcome:'recovery_chosen'});
+  await page.reload();
+  await tab(page,'Fitness');
+  await button(page,'Training calendar').click();
+  const trainingDays=page.getByRole('group',{name:'Choose a training day'});
+  await expect(trainingDays.getByRole('button',{name:/recovery chosen/i})).toHaveCount(1);
+  await expect(trainingDays.getByRole('button',{name:/stopped/i})).toHaveCount(0);
+  await expect(trainingDays.getByRole('button')).toHaveCount(7);
+});
+
+test('safety stop from another selected date blocks and records the original workout only',async({page})=>{
+  await page.goto('/');
+  await enter(page,'Rowan');
+  await button(page,'View today’s workout').click();
+  await button(page,'Begin workout').click();
+  const date=page.getByLabel('Journal date',{exact:true});
+  await date.fill('2026-12-09');
+  await expect(page.getByRole('heading',{name:'Workout paused.',exact:true})).toBeVisible();
+  await button(page,'Safety stop').click();
+  await expect(page.getByText('Stop recorded.',{exact:true})).toBeVisible();
+  await expect(date).toHaveValue('2026-12-07');
+  await expect(page.getByRole('region',{name:'Workout safety',exact:true})).toBeVisible();
+  await expect(page.getByRole('button',{name:/^(?:Begin|Resume|Finish) workout$/i})).toHaveCount(0);
+  const workouts=await page.evaluate(()=>JSON.parse(localStorage.getItem('eluniva:synthetic:data:v1:rowan')??'{}').workouts);
+  expect(workouts).toHaveLength(1);
+  expect(workouts[0]).toMatchObject({date:'2026-12-07',outcome:'stopped'});
 });

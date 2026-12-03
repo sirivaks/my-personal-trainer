@@ -54,3 +54,15 @@
 .fit-training-actions {position:sticky;bottom:64px;background:#fffcf7;padding:8px 0 10px;z-index:1}
 .fit-record-exercise {min-inline-size:0;margin:14px 0;padding:10px 12px 12px;border:1px solid var(--fit-hair)}
 .fit-record-exercise legend {padding-inline:5px;font-weight:650}
+
+.fit-shell .fit-back {display:inline-grid;place-items:center}
+.fit-exercise-list {list-style:none;padding:0;margin:.5rem 0}
+.fit-list .fit-exercise-row {display:grid;grid-template-columns:max-content minmax(0,1fr) 20px;column-gap:.65rem;align-items:start;min-height:44px;list-style:none}
+.fit-exercise-row::marker {content:""}
+.fit-exercise-row::-webkit-details-marker {display:none}
+.fit-list .fit-exercise-number {font:inherit;line-height:inherit;color:var(--fit-clay);font-variant-numeric:tabular-nums}
+.fit-list .fit-exercise-name {font:inherit;line-height:inherit;color:inherit;overflow-wrap:anywhere}
+.fit-exercise-name small {display:block;color:var(--fit-muted);font-size:.825rem}
+.fit-exercise-chevron {margin-top:.12em}
+.fit-exercise-list details[open] .fit-exercise-chevron {transform:rotate(180deg)}
+.fit-training-actions {bottom:var(--el-nav-height,64px)}

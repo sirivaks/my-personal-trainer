@@ -23,19 +23,20 @@ async function tab(page,name) {
   await upright(page);
 }
 async function steps(page,value) {
-  await tab(page,'Home');
-  const quick = button(page,/^Quick log$/i);
-  await quick.click();
+  await tab(page,'More');
+  const manual=page.getByText('Manual steps',{exact:true});
+  await manual.click();
   const field=page.getByLabel(/^(Demo )?steps$/i);
   await field.fill(value);
   await button(page,'Save steps').click();
   await page.getByText('Manual steps saved.',{exact:true}).waitFor();
+  await tab(page,'Home');
   await expectText(page.locator('main'), new RegExp(value.replace(/\B(?=(\d{3})+(?!\d))/g,',?')));
 }
 const mealName='Synthetic Rowan meal';
 async function meals(page) {
   await tab(page,'Nutrition');
-  const field=page.getByLabel(/^Meal for/);
+  const field=page.getByLabel('Meal name',{exact:true});
   await field.fill(mealName);
   await page.getByText('Optional nutrition values',{exact:true}).click();
   await page.getByLabel('Calories (kcal)',{exact:true}).fill('0');
@@ -43,7 +44,7 @@ async function meals(page) {
   const entry=page.locator('article').filter({hasText:mealName});
   await entry.waitFor();
   await expectText(entry,/0 kcal/);
-  await expectText(entry,/not supplied/i);
+  await expectText(entry,/not recorded/i);
   await field.fill('Synthetic Rowan unknown meal');
   await button(page,'Log meal').click();
   await page.getByText('Synthetic Rowan unknown meal',{exact:true}).waitFor();
@@ -51,13 +52,13 @@ async function meals(page) {
   await button(entry,'Edit').click();
   await page.getByLabel('Portion (optional)',{exact:true}).fill('1.5 bowls');
   await button(page,'Save edit').click();
-  await page.getByText('Demo meal updated.',{exact:true}).waitFor();
+  await page.getByText('Meal updated.',{exact:true}).waitFor();
   assert.equal(await entry.count(),1);
   await expectText(entry,/1\.5 bowls/);
   await button(entry,'Repeat as draft').click();
   assert.equal(await entry.count(),1);
   await button(page,'Save repeat').click();
-  await page.getByText('Demo meal logged.',{exact:true}).waitFor();
+  await page.getByText('Meal logged.',{exact:true}).waitFor();
   assert.equal(await entry.count(),2);
   const repeated=entry.last();
   await button(repeated,'Delete').click();
@@ -65,7 +66,7 @@ async function meals(page) {
   assert.equal(await entry.count(),2);
   await button(repeated,'Delete').click();
   await button(repeated,'Confirm delete').click();
-  await page.getByText('Demo meal deleted.',{exact:true}).waitFor();
+  await page.getByText('Meal deleted.',{exact:true}).waitFor();
   assert.equal(await entry.count(),1);
 }
 async function signOut(page, nextLabel='Enter as Rowan') {

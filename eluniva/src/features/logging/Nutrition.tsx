@@ -104,7 +104,7 @@ export function Nutrition({
     const name = visible.name.trim();
     if (!name || name.length > 80) {
       setInvalid('meal');
-      setError('Enter a fictional meal name, up to 80 characters.');
+      setError('Enter a meal name, up to 80 characters.');
       editor.current?.focus();
       return;
     }
@@ -127,7 +127,7 @@ export function Nutrition({
     retry.current = { fingerprint, id: recordId };
     await perform(() => saveMeal({ id: recordId, ...fields }), () => {
       start(null);
-      setStatus(visible.mode === 'edit' ? 'Demo meal updated.' : 'Demo meal logged.');
+      setStatus(visible.mode === 'edit' ? 'Meal updated.' : 'Meal logged.');
     }, 'Meal was not saved. Your draft is still here. Try saving again.');
   }
 
@@ -140,19 +140,20 @@ export function Nutrition({
   }
 
   return <div className="nutrition-logging">
-    <section className="hero"><span className="eyebrow">Nourishment</span><h1>A place at the table.</h1><p>{readOnly ? 'Imported meals and supplied values. Your source is read-only.' : 'Fictional meals and manually supplied values only.'}</p></section>
+    <section className="hero"><span className="eyebrow">Nourishment</span><h1>A place at the table.</h1>{readOnly && <p>Read-only meal diary.</p>}</section>
     {dates && onDateChange && <><label htmlFor={id + 'day'}>Demo day</label>
     <select id={id + 'day'} value={date} disabled={pending} onChange={(event) => {
       start(null); onDateChange(event.currentTarget.value);
     }}>{dates.map((day) => <option key={day} value={day}>{dateLabel(day)}</option>)}</select></>}
     {!readOnly && <section className="card">
-      <h2>Demo meals for {dateLabel(date)}</h2>
+      <h2>Meal options</h2>
       <p>Pick a meal for this day. This does not log it.</p>
       <div className="row">{mealOptions.map((option) => <button key={option.id} type="button" className="secondary"
         aria-pressed={selected === option.name} disabled={pending || !!form}
         onClick={() => chooseMeal(option)}>{option.name}</button>)}</div>
       <form onSubmit={submitMeal} noValidate className="controls">
-        <label htmlFor={id + 'meal'}>Meal for {dateLabel(visible.date)}</label>
+        {visible.date !== date && <p className="small">Editing the meal from <time dateTime={visible.date}>{dateLabel(visible.date)}</time>.</p>}
+        <label htmlFor={id + 'meal'}>Meal name</label>
         <input id={id + 'meal'} ref={editor} value={visible.name} maxLength={80} disabled={pending}
           aria-invalid={invalid === 'meal' || undefined} aria-describedby={id + 'error'}
           onChange={(event) => setDraft({ ...visible, name: event.currentTarget.value })} />
@@ -161,7 +162,7 @@ export function Nutrition({
           onChange={(event) => setDraft({ ...visible, portion: event.currentTarget.value })} />
         <details open={forceOptional} onToggle={(event) => setForceOptional(event.currentTarget.open)}>
           <summary>Optional nutrition values</summary>
-          <p id={id + 'help'} className="small">Leave unknown values blank. Numbers are not calculated automatically.</p>
+          <p id={id + 'help'} className="small">Leave any values you don’t know blank.</p>
           <div className="grid">{nutrientFields.map(([key, title, unit]) => <div key={key}>
             <label htmlFor={id + key}>{title} ({unit})</label>
             <input id={id + key} type="text" inputMode="decimal" autoComplete="off" disabled={pending}
@@ -180,10 +181,10 @@ export function Nutrition({
       </form>
     </section>}
     <section className="card">
-      <h2>Logged for {dateLabel(date)}</h2>
+      <h2>Nutrition totals</h2>
       {!loggedHere.length ? <p>No meals logged for this day.</p> : <ul>{nutrientFields.map(([key, title, unit]) => {
         const coverage = numericCoverage(loggedHere.map((meal) => nutrientValue(meal, key)));
-        return <li key={key}>{title}: {coverage.subtotal === null ? 'Not supplied' : coverage.subtotal + ' ' + unit}
+        return <li key={key}>{title}: {coverage.subtotal === null ? 'Not recorded' : coverage.subtotal + ' ' + unit}
           <span className="small"> ({coverage.supplied === 0 ? 'Unavailable' : coverage.supplied < coverage.eligible ? 'Partial' : 'Logged meals only'} · {coverage.supplied} of {coverage.eligible} entries)</span>
         </li>;
       })}</ul>}
@@ -193,13 +194,13 @@ export function Nutrition({
       {history.length === 0 && <p>No meals logged.</p>}
       {history.map((meal) => <article key={meal.id}>
         <h3>{meal.name}</h3>
-        <p><time dateTime={meal.date}>{dateLabel(meal.date)}</time>{meal.portion && ' · ' + meal.portion}</p>
-        <p className="small">{nutrientFields.map(([key, title, unit]) => title + ': ' + (nutrientValue(meal, key) === null ? 'not supplied' : nutrientValue(meal, key) + ' ' + unit)).join(' · ')}</p>
+        {(meal.date !== date || meal.portion) && <p>{meal.date !== date && <time dateTime={meal.date}>{dateLabel(meal.date)}</time>}{meal.date !== date && meal.portion && ' · '}{meal.portion}</p>}
+        <p className="small">{nutrientFields.map(([key, title, unit]) => title + ': ' + (nutrientValue(meal, key) === null ? 'not recorded' : nutrientValue(meal, key) + ' ' + unit)).join(' · ')}</p>
         {!readOnly && <div className="row">{deleteId === meal.id ? <>
           <button type="button" disabled={pending} onClick={() => void perform(() => removeMeal(meal.id), () => {
             setDeleteId(null);
             if (draft?.id === meal.id) start(null);
-            setStatus('Demo meal deleted.');
+            setStatus('Meal deleted.');
           }, 'Meal was not deleted. Try confirming again.')}>Confirm delete</button>
           <button className="secondary" type="button" disabled={pending} onClick={() => { setDeleteId(null); resetFeedback(); }}>Keep entry</button>
           {error && <p className="el-error">{error}</p>}

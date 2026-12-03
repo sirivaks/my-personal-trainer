@@ -207,9 +207,10 @@ test('@writes saves, edits and deletes across reconnects, without duplicating an
  await page.goto('/');
  await connect(page).click();
  await create(page).click();
- await expect(page.getByRole('button',{name:'Quick log',exact:true})).toBeVisible();
+ await expect(page.getByRole('navigation',{name:'Main navigation'})).toBeVisible();
+ await expect(page.getByRole('button',{name:'Quick log',exact:true})).toHaveCount(0);
  await goNutrition(page);
- await page.getByLabel(/^Meal for/).fill('Fictional lentil bowl');
+ await page.getByLabel('Meal name',{exact:true}).fill('Fictional lentil bowl');
  await act(page,'Log meal').click();
  const entry=page.locator('article').filter({hasText:'Fictional lentil bowl'});
  await expect(entry).toHaveCount(1);
@@ -252,10 +253,10 @@ test('@writes a stale second tab disconnects rather than appending a competing w
  await connect(other).click();
  await expect(other.getByRole('navigation',{name:'Main navigation'})).toBeVisible();
  await goNutrition(other);
- await page.getByLabel(/^Meal for/).fill('First fictional entry');
+ await page.getByLabel('Meal name',{exact:true}).fill('First fictional entry');
  await act(page,'Log meal').click();
  await expect(page.getByText('First fictional entry',{exact:true})).toBeVisible();
- await other.getByLabel(/^Meal for/).fill('Stale fictional entry');
+ await other.getByLabel('Meal name',{exact:true}).fill('Stale fictional entry');
  await act(other,'Log meal').click();
  await expect(connect(other)).toBeVisible();
  expect(mock.appendRows).toHaveLength(1);
@@ -297,7 +298,7 @@ test('@writes blocks saving when a previously private workbook is shared',async(
  await create(page).click();
  await expect(page.getByRole('navigation',{name:'Main navigation'})).toBeVisible();
  await goNutrition(page);
- await page.getByLabel(/^Meal for/).fill('Unsaved fictional lunch');
+ await page.getByLabel('Meal name',{exact:true}).fill('Unsaved fictional lunch');
  permissions.shared=true;
  const beforeSave=mock.external.length;
  await act(page,'Log meal').click();
@@ -310,12 +311,13 @@ test('@writes blocks saving when a previously private workbook is shared',async(
  await tokenIsAbsent(page);
 });
 
-test('the editorial demo badge describes the connected synthetic workbook, not browser-only storage',async({page,context})=>{
+test('More describes the connected synthetic workbook, not browser-only storage',async({page,context})=>{
  const mock=await setup(context);
  await page.goto('/');
  await connect(page).click();
  await create(page).click();
- await page.getByRole('button',{name:'Demo: data and storage',exact:true}).click();
+ await expect(page.getByRole('button',{name:'Demo: data and storage',exact:true})).toHaveCount(0);
+ await page.getByRole('navigation',{name:'Main navigation'}).getByRole('button',{name:'More',exact:true}).click();
  await expect(page.getByRole('heading',{name:'Data & storage',exact:true})).toBeVisible();
  await expect(page.getByText('Private Google Sheets is connected for fictional test records.',{exact:false})).toBeVisible();
  await expect(page.getByText('These fictional entries are stored only in this browser.',{exact:true})).toHaveCount(0);

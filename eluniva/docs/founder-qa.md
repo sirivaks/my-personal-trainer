@@ -2,7 +2,7 @@
 
 ## Open the private review build on either device
 
-Open [Eluniva Private Review](https://eluniva-private-review.heatedsquirrel2.chatgpt.site) in Safari on iPhone or a browser on Mac, using the ChatGPT account that owns the preview. Choose **Rowan**. Try today's workout, Quick log, Nutrition and Progress. All examples are fictional. This is the compiled React review app, not the legacy site. Google is off in this preview; each browser's demo history is separate and does not sync across devices. Do not enter real health data.
+Open [Eluniva Private Review](https://eluniva-private-review.heatedsquirrel2.chatgpt.site) in Safari on iPhone or a browser on Mac, using the ChatGPT account that owns the preview. Choose **Rowan**. Try today's workout, including pausing and resuming, then check Nutrition and Progress. The existing manual steps option is under More if you need it for the fictional demo. All examples are fictional. No new workouts are generated each day. This is the compiled React review app, not the legacy site. Google is off in this preview; each browser's demo history is separate and does not sync across devices. Do not enter real health data.
 
 ## Mac only: exercise the actual Google APIs
 
