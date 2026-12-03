@@ -47,7 +47,7 @@ export function openGoogleRepository(clientId:string,requestWrites=false):Reposi
    throw e;
   }
  }
- function lockedWrite<T>(account:string,run:()=>Promise<T>):Promise<T>{
+ async function lockedWrite<T>(account:string,run:()=>Promise<T>):Promise<T>{
   if(!writeEnabled||!locks)throw new Error('This Google Sheets connection is read-only.');
   const active=session,selected=context;
   if(!active||!selected||selected.subject!==account||active.sheetId!==selected.sheetId)throw new Error('Google session changed.');
