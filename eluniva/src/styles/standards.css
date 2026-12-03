@@ -15,7 +15,8 @@
 body { min-inline-size: 0; }
 button, select, input, textarea { font-family: var(--el-interface); }
 h1, h2, h3, .wordmark { font-family: var(--el-editorial); }
-strong, b { font-weight: 700; }
+h3 { font-weight: 500; line-height: var(--el-heading-leading); letter-spacing: var(--el-heading-tracking); }
+strong, b { font-weight: 600; }
 em { font-weight: 600; }
 :focus-visible { outline: 3px solid var(--el-focus); outline-offset: 3px; }
 .app-shell, .app-nav, .app-main { min-inline-size: 0; overflow-wrap: anywhere; }

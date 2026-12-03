@@ -4,10 +4,15 @@ import type {Repository} from './data/repository';
 import {Fitness} from './features/fitness/Fitness';
 import {Nutrition, StepsEntry} from './features/logging';
 import {BottomNavigation} from './components/BottomNavigation';
+import {JournalIcon} from './components/JournalIcon';
 const routes=['Home','Fitness','Nutrition','Progress','More'] as const;
 type Route=typeof routes[number];
+const destinations=routes.map(label=>({label,icon:<JournalIcon name={label}/>}));
 const routeNow=():Route=>routes.find(r=>r.toLowerCase()===window.location.hash.slice(1))??'Home';
 const dateLabel=(d:string)=>new Intl.DateTimeFormat('en-GB',{weekday:'short',day:'numeric',month:'long',timeZone:'UTC'}).format(new Date(d+'T12:00:00Z'));
+const journalDateLabel=(d:string)=>new Intl.DateTimeFormat('en-GB',{
+ weekday:'short',day:'numeric',month:'short',year:d.slice(0,4)===DEMO_DATE.slice(0,4)?undefined:'numeric',timeZone:'UTC',
+}).format(new Date(d+'T12:00:00Z'));
 function Wordmark(){return <span className="wordmark">eluniva<span className="wordmark-dot">.</span></span>;}
 function EditorialPhoto() {
  const [missing,setMissing]=useState(false);
@@ -55,7 +60,7 @@ export function App({repo}:{repo:Repository}){
  if(initial)return <main><h1>Eluniva</h1><p role="status">Opening your journal…</p></main>;
  if(account)return <Journal key={account.id} account={account} repo={repo} signOut={signOut} sessionError={error}/>;
  const onSubmit=(e:FormEvent<HTMLFormElement>)=>{e.preventDefault();const data=new FormData(e.currentTarget);void signIn(String(data.get('email')),String(data.get('password')));};
- return <div className="sign-page"><header><Wordmark/><div className="el-masthead"><span>The daily journal</span><span>Demo mode</span></div></header><main>
+ return <div className="sign-page"><header className="el-compact-header"><div className="el-brand"><Wordmark/><span className="el-demo-badge">Demo</span></div></header><main>
   <section className="el-hero">
    <p className="el-kicker">Move · Nourish · Reflect</p>
    <h1>Room for a good day.</h1>
@@ -132,9 +137,17 @@ function Journal({account,repo,signOut,sessionError}:{account:Account;repo:Repos
  const steps=snapshot?.steps.find(r=>r.date===date)??null;
  return <div className="el-journal-shell">
   <a className="skip" href="#journal" onClick={e=>{e.preventDefault();document.getElementById('journal')?.focus();}}>Skip to content</a>
-  <header><div className="utility"><Wordmark/>{!repo.readOnly&&<button className="el-quick" aria-expanded={quick} aria-controls="quick-entry" onClick={()=>setQuick(!quick)}>Quick log</button>}</div>
-   <div className="el-masthead"><span>{route==='Home'?'Daily journal':route}</span><div className="el-date-field"><label htmlFor="journal-date">Journal date</label><input id="journal-date" type="date" value={date} onChange={e=>canDate(e.target.value)}/></div></div>
-   <p className="el-demo-mode"><strong>Demo mode</strong> <span>Use fictional entries only.</span></p>
+  <header className="el-compact-header">
+   <div className="el-brand"><Wordmark/><button type="button" className="el-demo-badge" aria-label="Demo: data and storage" onClick={()=>go('More')}>Demo</button></div>
+   <div className="el-date-actions">
+    <div className="el-date-field">
+     <span className="el-date-text" aria-hidden="true"><JournalIcon name="Calendar"/><time dateTime={date}>{journalDateLabel(date)}</time></span>
+     <input id="journal-date" type="date" aria-label="Journal date" value={date} onChange={e=>canDate(e.target.value)}
+      onClick={e=>{if(e.detail===0)return;try{e.currentTarget.showPicker?.();}catch{/* Native input still handles picker access. */}}}/>
+    </div>
+    {date!==DEMO_DATE&&<button type="button" className="el-link el-return-today" onClick={()=>canDate(DEMO_DATE)}>Back to demo day</button>}
+   </div>
+   {!repo.readOnly&&<button type="button" className="el-quick" aria-expanded={quick} aria-controls="quick-entry" onClick={()=>setQuick(!quick)}>Quick log</button>}
   </header>
   <main id="journal" tabIndex={-1}>
    {quick&&<section id="quick-entry" className="el-log-panel" aria-label="Quick log"><StepsEntry key={date} date={date} steps={steps} saveSteps={log=>save('steps',log)}/><button className="el-link" onClick={()=>go('Nutrition')}>Open meal journal</button></section>}
@@ -145,20 +158,20 @@ function Journal({account,repo,signOut,sessionError}:{account:Account;repo:Repos
    {snapshot&&route==='Fitness'&&<Fitness readOnly={repo.readOnly} key={featureView} date={date} today={DEMO_DATE} days={effectiveDays} scheduledWorkouts={snapshot.scheduled} safetyBlocks={safetyBlocks} blockDate={blockDate} scheduleCustom={async (d,w)=>{if(d<=DEMO_DATE||!snapshot.days.some(day=>day.date===d)||snapshot.workouts.some(actual=>actual.date===d)||snapshot.scheduled.some(existing=>existing.date===d)||blocked.current.has(d))throw new Error('Date no longer eligible');await save('scheduled',{id:crypto.randomUUID(),templateId:w.id,date:d,name:w.name,exercises:[...w.exercises]});}} logs={snapshot.workouts} saveWorkout={log=>save('workouts',log)} removeWorkout={id=>remove('workouts',id)} onDateChange={canDate} initialView={featureView} customWorkouts={snapshot.custom} saveCustomWorkouts={async routines=>{for(const routine of routines)if(JSON.stringify(snapshot.custom.find(r=>r.id===routine.id))!==JSON.stringify(routine))await save('custom',routine);}}/>}
    {snapshot&&route==='Nutrition'&&<Nutrition readOnly={repo.readOnly} date={date} meals={snapshot.meals} plannedMeal={current?.meal??null} saveMeal={log=>save('meals',log)} removeMeal={id=>remove('meals',id)}/>}
    {snapshot&&route==='Progress'&&<Progress snapshot={snapshot}/>}
-   {route==='More'&&<section className="el-section"><h1>More</h1><p>Signed in as {account.name}.</p><p>{repo.mode==='local'?'These fictional entries are stored only in this browser.':repo.mode==='sheets'?(repo.readOnly?'Only the private synthetic workbook is connected; nothing is written to it from these screens.':'Save, edit and delete only fictional test records here. Deleted entries disappear from Eluniva but remain in the workbook history.'):'This review uses a local database. Do not enter personal records.'}</p>{repo.exportRecords&&<div><button disabled={!snapshot} onClick={async()=>{try{setExportError(false);const data=await repo.exportRecords?.(account.id);const url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='eluniva-synthetic-export.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}catch{setExportError(true);}}}>Export synthetic records</button>{exportError&&<p role="alert">Export could not be verified.</p>}</div>}<button disabled={leaving} onClick={async()=>{if(activeWrite.current){return;}setLeaving(true);await signOut();if(mounted.current)setLeaving(false);}}>{repo.mode==='sheets'?'Disconnect Google Sheets':'Sign out'}</button></section>}
+   {route==='More'&&<section className="el-section"><h1>More</h1><p>Signed in as {account.name}.</p><h2>Data &amp; storage</h2>{repo.mode==='sheets'&&<p>Private Google Sheets is connected for fictional test records.</p>}<p>{repo.mode==='local'?'These fictional entries are stored only in this browser.':repo.mode==='sheets'?(repo.readOnly?'Only the private synthetic workbook is connected; nothing is written to it from these screens.':'Save, edit and delete only fictional test records here. Deleted entries disappear from Eluniva but remain in the workbook history.'):'This review uses a local database. Do not enter personal records.'}</p>{repo.exportRecords&&<div><button disabled={!snapshot} onClick={async()=>{try{setExportError(false);const data=await repo.exportRecords?.(account.id);const url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='eluniva-synthetic-export.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}catch{setExportError(true);}}}>Export synthetic records</button>{exportError&&<p role="alert">Export could not be verified.</p>}</div>}<button disabled={leaving} onClick={async()=>{if(activeWrite.current){return;}setLeaving(true);await signOut();if(mounted.current)setLeaving(false);}}>{repo.mode==='sheets'?'Disconnect Google Sheets':'Sign out'}</button></section>}
   </main>
-  <BottomNavigation items={routes.map(label=>({label}))} current={route} onSelect={go}/>
+  <BottomNavigation items={destinations} current={route} onSelect={go}/>
  </div>;
 }
 function Home({date,current,snapshot,go,blocked}:{blocked:boolean;date:string;current?:Snapshot['days'][number];snapshot:Snapshot;go:(r:Route,v?:'atelier'|'week'|'detail')=>void}){
  const meals=snapshot.meals.filter(r=>r.date===date), work=snapshot.workouts.find(r=>r.date===date);
  const steps=snapshot.steps.find(r=>r.date===date), energy=total(meals.map(m=>m.calories)), protein=total(meals.map(m=>m.protein));
  return <>
-  <section className="el-hero" aria-labelledby="home-title"><span className="el-kicker">{dateLabel(date)}</span><h1 id="home-title">Room for a good day.</h1><p>Movement and nourishment, at your pace.</p><EditorialPhoto/>
-    <button className="el-primary" onClick={()=>go('Fitness','detail')}>{blocked||work?.outcome==='stopped'?'View workout safety status':current?.workout?'View today’s workout':'See fitness options'}</button></section>
-  <section className="el-section" aria-labelledby="numbers"><h2 id="numbers">Today in numbers</h2><dl className="el-metrics">
+  <section className="el-hero" aria-labelledby="home-title"><h1 id="home-title">Room for a good day.</h1><p>Movement and nourishment, at your pace.</p><EditorialPhoto/>
+    <button className="el-primary" onClick={()=>go('Fitness','detail')}>{blocked||work?.outcome==='stopped'?'View workout safety status':current?.workout?(date===DEMO_DATE?'View today’s workout':'View selected day’s workout'):'See fitness options'}</button></section>
+  <section className="el-section" aria-labelledby="numbers"><h2 id="numbers">{date===DEMO_DATE?'Today in numbers':'Selected day in numbers'}</h2><dl className="el-metrics">
    <div><dt>Steps</dt><dd><span className="el-metric-value">{steps?.steps.toLocaleString()??'—'}</span><span className="el-metric-meta">{steps?'Manual entry':'Not logged'}</span></dd></div>
-   <div><dt>Calories consumed</dt><dd><span className="el-metric-value">{energy.value??'—'}</span><span className="el-metric-meta">{energy.known?energy.known+' of '+energy.all+' logs':'No supplied values'}</span></dd></div>
+   <div><dt>Calories eaten</dt><dd><span className="el-metric-value">{energy.value??'—'}</span><span className="el-metric-meta">{energy.known?energy.known+' of '+energy.all+' logs':'No supplied values'}</span></dd></div>
    <div><dt>Protein</dt><dd><span className="el-metric-value">{protein.value===null?'—':protein.value+' g'}</span><span className="el-metric-meta">{protein.known?protein.known+' of '+protein.all+' logs':'No supplied values'}</span></dd></div>
   </dl></section>
   <section className="el-section"><h2>Your day</h2><ul className="el-agenda">

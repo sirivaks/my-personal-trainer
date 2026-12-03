@@ -13,7 +13,7 @@ Use `npm run lint`, `npm run typecheck`, `npm test`, `npm run build` and `npm ru
 - `src/domain/`: shared records, local dates, fixtures and aggregation.
 - `src/data/`: per-account repository boundary, browser-local review adapter, loopback-only Supabase adapter and database types.
 - `src/features/`: Fitness Atelier, calendar, preparation, training and templates; Nutrition and steps journal forms.
-- `src/styles/`, `public/visuals/`: upright Bodoni Moda and DM Sans, editorial design tokens and licensed reusable image variants.
+- `src/styles/`, `public/visuals/`: upright Lora and DM Sans, editorial design tokens and licensed reusable image variants.
 - `supabase/`: SQL migrations and local-only synthetic fixtures.
 - `e2e/`: browser and data-adapter regression tests.
 

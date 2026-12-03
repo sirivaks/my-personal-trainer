@@ -8,4 +8,4 @@ Original generated editorial still lifes with no supplied reference assets and n
 
 The Atelier landing uses `fitness-atelier-portrait`, a separate 2:3 hero with an editorial arch-safe crop. Weekly Workout uses the 3:2 still lifes. The portrait is fictional and not an instructional photograph.
 
-The Home image is carried forward from ELU-11. Bodoni Moda and DM Sans are unmodified, upright fonts extracted from ELU-11 and redistributed under the included SIL Open Font License texts. Only normal font files ship. Use `import.meta.env.BASE_URL` for public asset URLs in React.
+The Home image is carried forward from ELU-11. DES-009 uses unmodified Google Fonts web distributions of Lora v37 (400–500) and DM Sans v17 (400–600). Upright Latin and Latin Extended WOFF2 assets are served locally, with the respective SIL Open Font License 1.1 notices in `fonts/`. No italic assets or external font requests are used. Use `import.meta.env.BASE_URL` for public asset URLs in React.

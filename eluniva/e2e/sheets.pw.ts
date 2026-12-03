@@ -309,3 +309,18 @@ test('@writes blocks saving when a previously private workbook is shared',async(
  expect(mock.appendRows).toHaveLength(0);
  await tokenIsAbsent(page);
 });
+
+test('the editorial demo badge describes the connected synthetic workbook, not browser-only storage',async({page,context})=>{
+ const mock=await setup(context);
+ await page.goto('/');
+ await connect(page).click();
+ await create(page).click();
+ await page.getByRole('button',{name:'Demo: data and storage',exact:true}).click();
+ await expect(page.getByRole('heading',{name:'Data & storage',exact:true})).toBeVisible();
+ await expect(page.getByText('Private Google Sheets is connected for fictional test records.',{exact:false})).toBeVisible();
+ await expect(page.getByText('These fictional entries are stored only in this browser.',{exact:true})).toHaveCount(0);
+ const nav=page.getByRole('navigation',{name:'Main navigation'});
+ await expect(nav.getByRole('button',{name:'More',exact:true})).toHaveAttribute('aria-current','page');
+ expect(mock.appendRows).toHaveLength(0);
+ await tokenIsAbsent(page);
+});

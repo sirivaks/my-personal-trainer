@@ -3,7 +3,7 @@
 .fa-toolbar{border-bottom:1px solid var(--fa-ring);padding-bottom:8px;color:var(--fa-dim);font-size:.74rem;text-transform:uppercase;letter-spacing:.12em}
 .fa-rule{border-top:1px solid var(--fa-ring);padding-block:14px}
 .fa-rule h2,.fa-rule h3,.fa-rule p{margin:0}
-.fa-rule h3{font-family:var(--el-editorial,Georgia,serif);font-size:1.5rem;line-height:1.15}
+.fa-rule h3{font-family:var(--el-editorial,Georgia,serif);font-size:1.5rem;line-height:var(--el-heading-leading)}
 .fa-rule p{color:var(--fa-dim)}
 .fa-links{display:flex;gap:12px;flex-wrap:wrap}
 .fa-shell .el-link{color:var(--fa-clay)!important}

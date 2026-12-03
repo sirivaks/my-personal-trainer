@@ -1,26 +1,40 @@
 .wordmark-dot{color:var(--el-clay,#85452e)}
-.el-masthead .el-date-field{display:flex;align-items:center;gap:.4rem;flex-wrap:wrap}
-.el-masthead input{width:auto;max-width:100%;min-height:44px}
+.el-compact-header{display:flex;align-items:center;gap:.125rem .85rem;flex-wrap:wrap}
+.el-brand,.el-date-actions,.el-date-text{display:flex;align-items:center}
+.el-brand,.el-date-actions{gap:.3rem .55rem;flex-wrap:wrap;min-inline-size:0;max-inline-size:100%}
+.el-date-actions{margin-inline-start:auto}
+.el-date-field{position:relative;display:flex;align-items:center;min-block-size:44px;min-inline-size:44px;color:var(--el-espresso);border-radius:4px}
+.el-date-field:focus-within{outline:3px solid var(--el-focus);outline-offset:1px}
+.el-date-text{gap:.4rem;padding-inline:.3rem;font-size:var(--el-label-size,.875rem);line-height:var(--el-label-leading,1.4);pointer-events:none}
+.el-date-text time{white-space:normal}
+.el-date-text svg{flex:none;inline-size:1.1em;block-size:1.1em}
+.el-date-field input{position:absolute;inset:0;inline-size:100%;block-size:100%;min-inline-size:0;min-block-size:44px;margin:0;padding:0;opacity:0;cursor:pointer;color-scheme:light}
+.el-date-field input::-webkit-calendar-picker-indicator{position:absolute;inset:0;inline-size:auto;block-size:auto;margin:0;cursor:pointer}
+.el-demo-badge{display:inline-flex;align-items:center;justify-content:center;min-block-size:44px;padding:0 .4rem;border:0;background:transparent;color:var(--el-muted);font-size:.75rem;font-weight:500;letter-spacing:0;line-height:1.4}
+button.el-demo-badge{text-decoration:underline;text-decoration-color:var(--el-hairline);text-underline-offset:.25em}
+.el-return-today,.el-compact-header .el-quick{font-size:.8125rem;line-height:1.4}
+.el-compact-header .el-quick{margin-inline-start:auto}
 .utility{flex-wrap:wrap}
 .el-bottom-nav{
  z-index:2;
  padding-inline:max(2px,env(safe-area-inset-left,0px)) max(2px,env(safe-area-inset-right,0px));
  padding-block-end:calc(8px + var(--el-safe-bottom,env(safe-area-inset-bottom,0px)));
 }
-.el-bottom-nav .row button{min-inline-size:0;min-block-size:44px;overflow-wrap:anywhere;line-height:1.16}
-.el-bottom-nav-icon{display:grid;place-items:center;margin-block-end:.2em;pointer-events:none}
+.el-bottom-nav .row button{display:grid;place-items:start center;align-content:start;gap:.2rem;min-inline-size:0;min-block-size:44px;overflow-wrap:anywhere;line-height:var(--el-nav-leading,1.25);font-family:var(--el-interface);font-size:var(--el-nav-size,.75rem);font-weight:500}
+.el-bottom-nav-icon{display:grid;place-items:center;pointer-events:none}
+.el-bottom-nav-icon svg{inline-size:23px;block-size:23px}
+.el-bottom-nav-label{max-inline-size:100%;position:relative}
+.el-bottom-nav .row button[aria-current="page"]{color:var(--el-clay);text-decoration:none}
+.el-bottom-nav button[aria-current="page"] .el-bottom-nav-label::after{content:"";position:absolute;inset-inline:25%;inset-block-end:-.1em;border-block-end:1px solid currentColor}
 .el-bottom-nav button:focus-visible{outline-offset:-3px}
 .el-journal-shell{--el-nav-height:calc(6rem + var(--el-safe-bottom,env(safe-area-inset-bottom,0px)))}
 .el-journal-shell > :is(header,main){
  padding-inline:max(var(--el-gutter),env(safe-area-inset-left,0px)) max(var(--el-gutter),env(safe-area-inset-right,0px));
 }
-.el-journal-shell > header{padding-block-start:calc(20px + env(safe-area-inset-top,0px))}
+.el-journal-shell > header{padding-block-start:calc(20px + var(--el-safe-top,env(safe-area-inset-top,0px)))}
 .el-journal-shell > .skip:focus{z-index:3}
 #journal{padding-block-end:calc(var(--el-nav-height) + 1rem)}
 #journal :is(button,input,select,textarea,a){scroll-margin-block-end:calc(var(--el-nav-height) + .75rem)}
-.el-demo-mode{margin:.4rem 0;font-size:.75rem;color:var(--el-muted)}
-.el-demo-mode strong{font-weight:650}
-.el-demo-mode span{margin-inline-start:.25rem}
 .el-metrics dt{line-height:1.25;min-block-size:2.5em;overflow-wrap:anywhere}
 .el-metric-value{font-variant-numeric:lining-nums tabular-nums;overflow-wrap:anywhere}
 @supports (grid-template-rows:subgrid){

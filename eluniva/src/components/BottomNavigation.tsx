@@ -28,7 +28,7 @@ export function BottomNavigation<T extends string>({items,current,onSelect}:{
  return <nav className="el-bottom-nav" aria-label="Main navigation" ref={nav}>
   <div className="row">{items.map(({label,icon})=><button key={label} type="button" aria-current={current===label?'page':undefined} onClick={()=>onSelect(label)}>
    {icon&&<span className="el-bottom-nav-icon" aria-hidden="true" inert>{icon}</span>}
-   <span>{label}</span>
+   <span className="el-bottom-nav-label">{label}</span>
   </button>)}</div>
  </nav>;
 }
