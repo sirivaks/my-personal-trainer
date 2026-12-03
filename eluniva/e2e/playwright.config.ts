@@ -1,0 +1,25 @@
+import { defineConfig } from '@playwright/test'
+const port = 5173
+const preview = process.env.ELUNIVA_QA_URL
+const baseURL = preview || `http://127.0.0.1:${port}`
+export default defineConfig({
+  testDir: '.',
+  testMatch: 'app.pw.ts',
+  timeout: 90_000,
+  fullyParallel: false,
+  use: {
+    baseURL,
+    browserName: 'chromium',
+    actionTimeout: 8_000,
+    launchOptions: process.env.ELUNIVA_QA_CHROMIUM ? { executablePath: process.env.ELUNIVA_QA_CHROMIUM } : undefined,
+    viewport: { width: 390, height: 844 },
+    reducedMotion: 'reduce',
+  },
+  webServer: preview ? undefined : {
+    command: `npm run dev -- --host 127.0.0.1 --port ${port} --strictPort`,
+    url: baseURL,
+    reuseExistingServer: !process.env.CI,
+    cwd: process.cwd(),
+    env: { VITE_SUPABASE_URL: '', VITE_SUPABASE_PUBLISHABLE_KEY: '', VITE_SUPABASE_ANON_KEY: '' },
+  },
+})

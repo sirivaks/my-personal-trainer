@@ -1,0 +1,67 @@
+import type { WorkoutLog } from '../../domain/models'
+
+export interface Movement {
+  id: string
+  name: string
+  target: string
+  cue: string
+}
+interface SessionGuide {
+  length: number
+  shortLength: number
+  focus: string
+  muscles: string[]
+  warmup: string
+  movements: Movement[]
+}
+const strength: SessionGuide = {
+  length: 25, shortLength: 12, focus: 'Build lower-body strength and practice steady movement.',
+  muscles: ['Glutes', 'Quads', 'Hamstrings'], warmup: 'Start with easy movement before the first working set.',
+  movements: [
+    { id: 'chair-squat', name: 'Chair squat', target: '2 sets · 8 reps', cue: 'Use a stable chair. Sit back under control and stand smoothly. Stop if the movement hurts.' },
+    { id: 'band-row', name: 'Band row', target: '2 sets · 8 reps', cue: 'Use a safely secured band. Pull smoothly and return under control.' },
+  ],
+}
+const walk: SessionGuide = {
+  length: 20, shortLength: 10, focus: 'Make time for comfortable movement.',
+  muscles: [], warmup: 'Start at an easy pace and build gradually.',
+  movements: [{ id: 'walk', name: 'Easy walk', target: 'Comfortable pace', cue: 'Choose a familiar, safe route and keep the pace comfortable.' }],
+}
+const mobility:SessionGuide={
+  length:12, shortLength:7, focus:'Take an easy movement break.',
+  muscles:[], warmup:'Start with small, comfortable movements.',
+  movements:[{id:'mobility',name:'Easy mobility',target:'Gentle range',cue:'Use a stable standing or seated position, and keep movements in a comfortable range.'}],
+}
+export function guideFor(name:string|null):SessionGuide|null {
+  if(!name) return null
+  return /mobility/i.test(name)?mobility:/walk/i.test(name) ? walk : /studio strength|lower.body strength/i.test(name)?strength:null
+}
+export function addDays(date:string, n:number) {
+  const d=new Date(date+'T12:00:00Z')
+  d.setUTCDate(d.getUTCDate()+n)
+  return d.toISOString().slice(0,10)
+}
+export function validDay(s:string) {
+  if(!/^20\d\d-\d\d-\d\d$/.test(s)) return false
+  const d=new Date(s+'T12:00:00Z')
+  return !Number.isNaN(+d)&&d.toISOString().slice(0,10)===s
+}
+export function monday(date:string) {
+  return addDays(date, -((new Date(date+'T12:00:00Z').getUTCDay()+6)%7))
+}
+export function parseLoad(s:string):number|null|undefined {
+  if(!s.trim()) return null
+  const n=Number(s)
+  return Number.isFinite(n)&&n>=0&&n<=300?n:undefined
+}
+export function logStatus(log:WorkoutLog|undefined, scheduled:boolean, covered:boolean, stopPending=false) {
+  if(stopPending) return 'Stopped'
+  if(log) return ({completed:'Completed', modified:'Modified', skipped:'Skipped', stopped:'Stopped',recovery_chosen:'Recovery chosen'} as const)[log.outcome]
+  return scheduled?'Planned':covered?'Rest':'No plan'
+}
+export function stopBlocks(log: WorkoutLog|undefined, stopPending:boolean){
+  return stopPending||log?.outcome==='stopped'
+}
+export function sessionOutcome(short:boolean, movementStates:Record<string,'done'|'skipped'>):WorkoutLog['outcome']{
+  return short||Object.values(movementStates).includes('skipped')?'modified':'completed'
+}

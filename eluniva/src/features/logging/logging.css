@@ -1,0 +1,7 @@
+.nutrition-logging, .nutrition-logging :where(h1,h2,h3,summary) { font-style: normal; }
+.nutrition-logging .row + form, .nutrition-logging form > details { margin-top: 1rem; }
+.nutrition-logging form label:not(:first-child) { margin-top: .5rem; }
+.nutrition-logging form .grid input { width: 100%; }
+.nutrition-logging summary { cursor: pointer; padding-block: .55rem; }
+.nutrition-logging [aria-pressed="true"] { outline: 2px solid currentColor; outline-offset: 2px; }
+.nutrition-logging .el-error:not(:empty) { color: #8b2830; }

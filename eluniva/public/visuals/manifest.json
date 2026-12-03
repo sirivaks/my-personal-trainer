@@ -1,0 +1,271 @@
+{
+  "schemaVersion": 1,
+  "basePath": "visuals/",
+  "defaultAssetId": "fitness-recovery",
+  "defaultColor": "#F5EEE5",
+  "categories": {
+    "strength": "fitness-strength",
+    "cardio": "fitness-cardio",
+    "mobility": "fitness-mobility",
+    "recovery": "fitness-recovery",
+    "equipment": "fitness-equipment",
+    "atelier-portrait": "fitness-atelier-portrait"
+  },
+  "assets": {
+    "fitness-strength": {
+      "id": "fitness-strength",
+      "category": "strength",
+      "version": 1,
+      "orientation": "landscape",
+      "aspectRatio": "3:2",
+      "focus": {
+        "x": 0.5,
+        "y": 0.5,
+        "cssObjectPosition": "50% 50%"
+      },
+      "usage": "Decorative editorial imagery only. Do not use to teach or assess exercise technique.",
+      "decorative": true,
+      "alt": "",
+      "descriptiveAlt": "Two charcoal dumbbells on pale stone beside linen.",
+      "fallbackAssetId": "fitness-recovery",
+      "fallbackColor": "#F5EEE5",
+      "provenance": {
+        "source": "Original OpenAI image generation for Eluniva",
+        "referenceAssets": [],
+        "license": "No external stock asset; output use subject to applicable OpenAI terms. No claim of exclusivity or trademark clearance."
+      },
+      "variants": {
+        "480": {
+          "path": "images/fitness-strength-v1-480.webp",
+          "width": 480,
+          "height": 320,
+          "bytes": 15486
+        },
+        "960": {
+          "path": "images/fitness-strength-v1-960.webp",
+          "width": 960,
+          "height": 640,
+          "bytes": 67370
+        }
+      }
+    },
+    "fitness-cardio": {
+      "id": "fitness-cardio",
+      "category": "cardio",
+      "version": 1,
+      "orientation": "landscape",
+      "aspectRatio": "3:2",
+      "focus": {
+        "x": 0.5,
+        "y": 0.5,
+        "cssObjectPosition": "50% 50%"
+      },
+      "usage": "Decorative editorial imagery only. Do not use to teach or assess exercise technique.",
+      "decorative": true,
+      "alt": "",
+      "descriptiveAlt": "A pair of cream running shoes on warm stone.",
+      "fallbackAssetId": "fitness-recovery",
+      "fallbackColor": "#F5EEE5",
+      "provenance": {
+        "source": "Original OpenAI image generation for Eluniva",
+        "referenceAssets": [],
+        "license": "No external stock asset; output use subject to applicable OpenAI terms. No claim of exclusivity or trademark clearance."
+      },
+      "variants": {
+        "480": {
+          "path": "images/fitness-cardio-v1-480.webp",
+          "width": 480,
+          "height": 320,
+          "bytes": 19466
+        },
+        "960": {
+          "path": "images/fitness-cardio-v1-960.webp",
+          "width": 960,
+          "height": 640,
+          "bytes": 73908
+        }
+      }
+    },
+    "fitness-mobility": {
+      "id": "fitness-mobility",
+      "category": "mobility",
+      "version": 1,
+      "orientation": "landscape",
+      "aspectRatio": "3:2",
+      "focus": {
+        "x": 0.5,
+        "y": 0.5,
+        "cssObjectPosition": "50% 50%"
+      },
+      "usage": "Decorative editorial imagery only. Do not use to teach or assess exercise technique.",
+      "decorative": true,
+      "alt": "",
+      "descriptiveAlt": "A rolled sage mat and a fabric stretch strap.",
+      "fallbackAssetId": "fitness-recovery",
+      "fallbackColor": "#F5EEE5",
+      "provenance": {
+        "source": "Original OpenAI image generation for Eluniva",
+        "referenceAssets": [],
+        "license": "No external stock asset; output use subject to applicable OpenAI terms. No claim of exclusivity or trademark clearance."
+      },
+      "variants": {
+        "480": {
+          "path": "images/fitness-mobility-v1-480.webp",
+          "width": 480,
+          "height": 320,
+          "bytes": 9774
+        },
+        "960": {
+          "path": "images/fitness-mobility-v1-960.webp",
+          "width": 960,
+          "height": 640,
+          "bytes": 44636
+        }
+      }
+    },
+    "fitness-recovery": {
+      "id": "fitness-recovery",
+      "category": "recovery",
+      "version": 1,
+      "orientation": "landscape",
+      "aspectRatio": "3:2",
+      "focus": {
+        "x": 0.5,
+        "y": 0.5,
+        "cssObjectPosition": "50% 50%"
+      },
+      "usage": "Decorative editorial imagery only. Do not use to teach or assess exercise technique.",
+      "decorative": true,
+      "alt": "",
+      "descriptiveAlt": "A cream towel and ceramic tumbler on pale stone.",
+      "fallbackAssetId": null,
+      "fallbackColor": "#F5EEE5",
+      "provenance": {
+        "source": "Original OpenAI image generation for Eluniva",
+        "referenceAssets": [],
+        "license": "No external stock asset; output use subject to applicable OpenAI terms. No claim of exclusivity or trademark clearance."
+      },
+      "variants": {
+        "480": {
+          "path": "images/fitness-recovery-v1-480.webp",
+          "width": 480,
+          "height": 320,
+          "bytes": 15872
+        },
+        "960": {
+          "path": "images/fitness-recovery-v1-960.webp",
+          "width": 960,
+          "height": 640,
+          "bytes": 51280
+        }
+      }
+    },
+    "fitness-equipment": {
+      "id": "fitness-equipment",
+      "category": "equipment",
+      "version": 1,
+      "orientation": "landscape",
+      "aspectRatio": "3:2",
+      "focus": {
+        "x": 0.5,
+        "y": 0.5,
+        "cssObjectPosition": "50% 50%"
+      },
+      "usage": "Decorative editorial imagery only. Do not use to teach or assess exercise technique.",
+      "decorative": true,
+      "alt": "",
+      "descriptiveAlt": "A charcoal kettlebell, olive band, and cork block.",
+      "fallbackAssetId": "fitness-recovery",
+      "fallbackColor": "#F5EEE5",
+      "provenance": {
+        "source": "Original OpenAI image generation for Eluniva",
+        "referenceAssets": [],
+        "license": "No external stock asset; output use subject to applicable OpenAI terms. No claim of exclusivity or trademark clearance."
+      },
+      "variants": {
+        "480": {
+          "path": "images/fitness-equipment-v1-480.webp",
+          "width": 480,
+          "height": 320,
+          "bytes": 13472
+        },
+        "960": {
+          "path": "images/fitness-equipment-v1-960.webp",
+          "width": 960,
+          "height": 640,
+          "bytes": 57618
+        }
+      }
+    },
+    "fitness-atelier-portrait": {
+      "id": "fitness-atelier-portrait",
+      "category": "atelier-portrait",
+      "version": 1,
+      "orientation": "portrait",
+      "aspectRatio": "2:3",
+      "focus": {
+        "x": 0.5,
+        "y": 0.45,
+        "cssObjectPosition": "50% 45%"
+      },
+      "usage": "Decorative editorial imagery only. Do not use to teach or assess exercise technique.",
+      "decorative": true,
+      "alt": "",
+      "descriptiveAlt": "An athlete in olive and charcoal stands at rest beside dumbbells in a sandstone studio.",
+      "fallbackAssetId": "fitness-recovery",
+      "fallbackColor": "#F5EEE5",
+      "provenance": {
+        "source": "Original OpenAI image generation for Eluniva",
+        "referenceAssets": [],
+        "license": "No external stock asset; output use subject to applicable OpenAI terms. No claim of exclusivity or trademark clearance."
+      },
+      "variants": {
+        "480": {
+          "path": "images/fitness-atelier-portrait-v1-480.webp",
+          "width": 480,
+          "height": 720,
+          "bytes": 24518
+        },
+        "960": {
+          "path": "images/fitness-atelier-portrait-v1-960.webp",
+          "width": 960,
+          "height": 1440,
+          "bytes": 65000
+        }
+      }
+    },
+    "home-editorial": {
+      "id": "home-editorial",
+      "version": 1,
+      "orientation": "landscape",
+      "focus": {
+        "x": 0.5,
+        "y": 0.46,
+        "cssObjectPosition": "50% 46%"
+      },
+      "usage": "Decorative editorial photo only.",
+      "decorative": true,
+      "alt": "",
+      "fallbackColor": "#F5EEE5",
+      "provenance": {
+        "source": "Original synthetic Home editorial image carried forward from ELU-11",
+        "referenceAssets": [],
+        "license": "Output use subject to applicable OpenAI terms."
+      },
+      "variants": {
+        "480": {
+          "path": "images/home-editorial-v1-480.webp",
+          "width": 480,
+          "height": 360,
+          "bytes": 13122
+        },
+        "960": {
+          "path": "images/home-editorial-v1-960.webp",
+          "width": 960,
+          "height": 720,
+          "bytes": 53956
+        }
+      }
+    }
+  }
+}

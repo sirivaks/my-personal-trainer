@@ -1,0 +1,54 @@
+.fit-shell {
+  --fit-ink:#302b27; --fit-clay:#85452e; --fit-hair:#d8cbbd; --fit-muted:#655952;
+  display:grid; min-width:0; gap:clamp(24px,8vw,40px); color:var(--fit-ink);
+  font-style:normal; font-synthesis:none; padding-bottom:12px;
+}
+.fit-shell *, .fit-shell h1, .fit-shell h2 {font-style:normal;font-synthesis:none}
+.fit-shell h1,.fit-shell h2 {font-family:"Bodoni Moda", Georgia, serif;line-height:1.03;font-weight:600;letter-spacing:-.045em;margin:.16em 0;overflow-wrap:break-word}
+.fit-shell h1 {font-size:clamp(2.25rem,8.4vw,3rem)}
+.fit-shell h2 {font-size:clamp(1.64rem,5.4vw,2.3rem)}
+.fit-shell p {margin:.36em 0;max-width:48ch;line-height:1.45}
+.fit-shell button,.fit-shell input,.fit-shell select,.fit-shell summary {min-height:44px;font:inherit}
+.fit-shell button {cursor:pointer;min-width:44px;text-wrap:balance}
+.fit-shell button[disabled] {opacity:.65;cursor:default}
+.fit-shell :focus-visible {outline:3px solid #85452e;outline-offset:3px}
+.fit-shell input,.fit-shell select {display:block;border:1px solid #8b786a;border-radius:4px;background:#fffcf7;color:var(--fit-ink);padding:6px 10px;max-width:100%;margin-top:3px}
+.fit-mast,.fit-actions {display:flex;align-items:center;justify-content:space-between;gap:8px 14px;flex-wrap:wrap}
+.fit-mast {padding-bottom:10px;border-bottom:1px solid var(--fit-hair);color:var(--fit-muted);font-size:.75rem;letter-spacing:.08em;text-transform:uppercase}
+.fit-actions {justify-content:flex-start;margin-top:10px}
+.fit-shell .fit-link,.fit-shell .fit-primary,.fit-shell .fit-small {border-radius:4px;box-shadow:none}
+.fit-shell .fit-link {color:var(--fit-clay);background:transparent;border:0;text-decoration:underline;text-underline-offset:4px;padding:2px 1px;font-weight:650}
+.fit-shell .fit-primary {background:var(--fit-clay);color:#fff;border:1px solid var(--fit-clay);padding:6px 11px;font-weight:650}
+.fit-shell .fit-small {background:transparent;color:var(--fit-ink);border:1px solid var(--fit-hair);font-size:1.25rem}
+.fit-feature,.fit-compact {display:grid;grid-template-columns:minmax(0,1.2fr) minmax(105px,.8fr);align-items:center;gap:clamp(12px,4vw,32px)}
+.fit-compact {grid-template-columns:minmax(0,2fr) minmax(65px,1fr)}
+.fit-compact h1 {font-size:clamp(2.25rem,8vw,2.5rem)}
+.fit-kicker {font-size:.72rem;text-transform:uppercase;letter-spacing:.09em;font-weight:700;color:var(--fit-clay)}
+.fit-photo{margin:0;aspect-ratio:1.25;background:linear-gradient(140deg,#ded0bf,#f4e9dd 62%,#bfa895);overflow:hidden;border-radius:3px}
+.fit-photo img {width:100%;height:100%;display:block;object-fit:cover}
+.fit-portrait {aspect-ratio:.73;border-radius:48% 48% 2px 2px / 32% 32% 2px 2px;}
+.fit-profile img,.fit-portrait img {object-position:50% 44%}
+.fit-detail-photo {aspect-ratio:1;max-width:126px;width:100%}
+.fit-list,.fit-objective {border-top:1px solid var(--fit-hair);padding-top:12px}
+.fit-list>div {display:flex;justify-content:space-between;align-items:center;gap:12px;border-bottom:1px solid var(--fit-hair);padding-block:9px}
+.fit-list>div h2 {font-size:clamp(1.3rem,5vw,1.75rem)}
+.fit-list summary {cursor:pointer;display:list-item;padding-block:10px;font-weight:650}
+.fit-list summary span {display:block;font-size:.825rem;color:var(--fit-muted)}
+.fit-list li::marker {color:var(--fit-clay)}
+.fit-weekdates {display:grid;grid-template-columns:repeat(7,minmax(44px,1fr));gap:4px;overflow:auto;padding:4px 3px 7px;margin:10px -3px 0}
+.fit-weekdates button {background:transparent;color:var(--fit-ink);border:1px solid transparent;padding:3px 1px;text-align:center;font-size:.72rem;line-height:1.17}
+.fit-weekdates button[aria-current="date"] {border-color:var(--fit-hair);text-decoration:underline;text-underline-offset:3px}
+.fit-weekdates button[aria-pressed="true"] {background:var(--fit-clay);color:white;border-color:var(--fit-clay)}
+.fit-weekdates b,.fit-weekdates span {display:block}
+.fit-weekdates b {font-size:1.05rem}
+.fit-legend,.fit-date {color:var(--fit-muted);font-size:.8rem}
+.fit-note,.fit-stop,.fit-message,.fit-error {border-left:3px solid var(--fit-clay);padding:10px 14px;background:#f3e8dc}
+.fit-error,.fit-stop {border-color:#823229;background:#fff0ed}
+.fit-bottom-action {padding-block:8px;border-top:1px solid var(--fit-hair)}
+@media(max-width:355px) {
+  .fit-feature {grid-template-columns:1fr}
+  .fit-feature .fit-photo {aspect-ratio:1.45;max-width:230px}
+  .fit-compact {grid-template-columns:minmax(0,1fr)}
+  .fit-compact .fit-detail-photo {display:none}
+}
+.fit-training-actions {position:sticky;bottom:64px;background:#fffcf7;padding:8px 0 10px;z-index:1}

@@ -1,0 +1,161 @@
+import {useEffect,useRef,useState,type FormEvent} from 'react';
+import {DEMO_ACCOUNTS,DEMO_DATE,total,type Account,type Snapshot} from './domain/models';
+import type {Repository} from './data/repository';
+import {Fitness} from './features/fitness/Fitness';
+import {Nutrition, StepsEntry} from './features/logging';
+const routes=['Home','Fitness','Nutrition','Progress','More'] as const;
+type Route=typeof routes[number];
+const routeNow=():Route=>routes.find(r=>r.toLowerCase()===window.location.hash.slice(1))??'Home';
+const dateLabel=(d:string)=>new Intl.DateTimeFormat('en-GB',{weekday:'short',day:'numeric',month:'long',timeZone:'UTC'}).format(new Date(d+'T12:00:00Z'));
+function Wordmark(){return <span className="wordmark">eluniva<span className="wordmark-dot">.</span></span>;}
+function EditorialPhoto() {
+ const [missing,setMissing]=useState(false);
+ const dir=import.meta.env.BASE_URL+'visuals/images/';
+ return <figure className="el-image" aria-hidden="true">{!missing&&<img src={dir+'home-editorial-v1-480.webp'} srcSet={dir+'home-editorial-v1-480.webp 480w, '+dir+'home-editorial-v1-960.webp 960w'} sizes="(max-width: 640px) 90vw, 680px" alt="" onError={()=>setMissing(true)}/>}</figure>;
+}
+export function App({repo}:{repo:Repository}){
+ const [account,setAccount]=useState<Account|null>(null);
+ const [initial,setInitial]=useState(true);
+ const [error,setError]=useState('');
+ const [pending,setPending]=useState(false);
+ useEffect(()=>{
+  let alive=true;
+  let events=0;
+  const off=repo.onSessionChange(a=>{events++;if(alive){setAccount(a);setInitial(false);}});
+  const observed=events;
+  repo.account().then(a=>{if(alive&&events===observed)setAccount(a);}).catch(()=>{if(alive)setError('Could not restore your development session. Try signing in again.');}).finally(()=>{if(alive)setInitial(false);});
+  return ()=>{alive=false;off();};
+ },[repo]);
+ async function signIn(id:string,pw=''){
+  if(pending)return;
+  setPending(true);setError('');
+  try{const a=await repo.signIn(id,pw);window.location.hash='home';setAccount(a);}
+  catch{setError('Sign-in was not completed. Check the development account and try again.');}
+  finally{setPending(false);}
+ }
+ async function signOut(){
+  setError('');
+  try{await repo.signOut();setAccount(null);history.replaceState(null,'','#home');}
+  catch{setError('Sign-out could not be confirmed. Try again.');}
+ }
+ if(initial)return <main><h1>Eluniva</h1><p role="status">Opening your journal…</p></main>;
+ if(account)return <Journal key={account.id} account={account} repo={repo} signOut={signOut} sessionError={error}/>;
+ const onSubmit=(e:FormEvent<HTMLFormElement>)=>{e.preventDefault();const data=new FormData(e.currentTarget);void signIn(String(data.get('email')),String(data.get('password')));};
+ return <div className="sign-page"><header><Wordmark/><div className="el-masthead"><span>The daily journal</span><span>Development</span></div></header><main>
+  <section className="el-hero">
+   <p className="el-kicker">Move · Nourish · Reflect</p>
+   <h1>Room for a good day.</h1>
+   <p>Synthetic development workspace. Do not enter personal health information.</p>
+   <EditorialPhoto/>
+   {error&&<p role="alert">{error}</p>}
+   {repo.mode==='local'?<div className="row">{DEMO_ACCOUNTS.map(a=><button key={a.id} disabled={pending} onClick={()=>void signIn(a.id)}>Enter as {a.name}</button>)}</div>
+    :<form onSubmit={onSubmit} className="card"><label htmlFor="email">Synthetic email</label><input id="email" name="email" type="email" autoComplete="username" required/><label htmlFor="password">Development password</label><input id="password" name="password" type="password" autoComplete="current-password" required/><button disabled={pending}>Sign in</button></form>}
+  </section>
+ </main></div>;
+}
+function Journal({account,repo,signOut,sessionError}:{account:Account;repo:Repository;signOut:()=>Promise<void>;sessionError:string}){
+ const [snapshot,setSnapshot]=useState<Snapshot|null>(null);
+ const [route,setRoute]=useState(routeNow);
+ const [date,setDate]=useState(DEMO_DATE);
+ const [quick,setQuick]=useState(false);
+ const [featureView,setFeatureView]=useState<'atelier'|'week'|'detail'>('atelier');
+ const [fault,setFault]=useState(false);
+ const [reload,resetLoad]=useState(0);
+ const [leaving,setLeaving]=useState(false);
+ const safetyKey='eluniva:synthetic:safety:v1:'+account.id;
+ const [safetyBlocks,setSafetyBlocks]=useState<string[]>(()=>{
+  try {const stored:unknown=JSON.parse(sessionStorage.getItem(safetyKey)??'[]');return Array.isArray(stored)?stored.filter((d):d is string=>typeof d==='string'):[];}catch{return [];}
+ });
+ const blocked=useRef(new Set(safetyBlocks));
+ function blockDate(day:string) {
+  blocked.current.add(day);
+  const list=[...blocked.current];setSafetyBlocks(list);
+  try{sessionStorage.setItem(safetyKey,JSON.stringify(list));}catch{/* In memory, the lock still survives route changes. */}
+ }
+ const mounted=useRef(true);
+ const revision=useRef(0);
+ const activeWrite=useRef(0);
+ useEffect(()=>{
+  mounted.current=true;
+  return ()=>{mounted.current=false;};
+ },[]);
+ useEffect(()=>{
+  let valid=true;const version=++revision.current;
+  repo.read(account.id).then(s=>{if(valid&&version===revision.current){setSnapshot(s);setFault(false);}}).catch(()=>{if(valid&&version===revision.current)setFault(true);});
+  return ()=>{valid=false;};
+ },[account.id,repo,reload]);
+ useEffect(()=>{
+  const onHash=()=>{setRoute(routeNow());setQuick(false);};
+  window.addEventListener('hashchange',onHash);
+  return ()=>window.removeEventListener('hashchange',onHash);
+ },[]);
+ function go(next:Route, view:'atelier'|'week'|'detail'='atelier'){
+  if(next==='Fitness')setFeatureView(view);
+  setQuick(false);setRoute(next);window.location.hash=next.toLowerCase();window.scrollTo(0,0);
+ }
+ async function save<K extends 'workouts'|'meals'|'steps'|'custom'|'scheduled'>(key:K,row:Snapshot[K][number]) {
+  if(key==='workouts'){const log=row as Snapshot['workouts'][number];if(log.outcome!=='stopped'&&blocked.current.has(log.date))throw new Error('Session stopped');}
+  activeWrite.current++;
+  try{
+   await repo.save(account.id,key,row);
+   revision.current++;
+   if(mounted.current)setSnapshot(old=>old?{...old,[key]:old[key].some(x=>x.id===row.id)?old[key].map(x=>x.id===row.id?row:x):[...old[key],row]}:old);
+  }finally{activeWrite.current--;}
+ }
+ async function remove(key:'workouts'|'meals'|'steps'|'custom',id:string) {
+  activeWrite.current++;
+  try{await repo.remove(account.id,key,id);revision.current++;if(mounted.current)setSnapshot(old=>old?{...old,[key]:old[key].filter(r=>r.id!==id)}:old);}
+  finally{activeWrite.current--;}
+ }
+ const canDate=(d:string)=>{if(/^\d{4}-\d\d-\d\d$/.test(d)){const parsed=new Date(d+'T12:00:00Z');if(!Number.isNaN(+parsed)&&parsed.toISOString().slice(0,10)===d)setDate(d);}};
+ const effectiveDays=snapshot?.days.map(d=>{const scheduled=snapshot.scheduled.find(w=>w.date===d.date);return scheduled?{...d,workout:scheduled.name}:d;})??[];
+ const current=effectiveDays.find(d=>d.date===date);
+ const steps=snapshot?.steps.find(r=>r.date===date)??null;
+ return <>
+  <a className="skip" href="#journal" onClick={e=>{e.preventDefault();document.getElementById('journal')?.focus();}}>Skip to content</a>
+  <header><div className="utility"><Wordmark/><button className="el-quick" aria-expanded={quick} aria-controls="quick-entry" onClick={()=>setQuick(!quick)}>Quick log</button></div>
+   <div className="el-masthead"><span>{route==='Home'?'Daily journal':route}</span><label>Journal date <input type="date" aria-label="Journal date" value={date} onChange={e=>canDate(e.target.value)}/></label></div>
+   <p className="tag">Synthetic records only · {repo.mode==='local'?'Saved in this browser':'Local Supabase'} · {account.name}</p>
+  </header>
+  <main id="journal" tabIndex={-1}>
+   {quick&&<section id="quick-entry" className="el-log-panel" aria-label="Quick log"><StepsEntry key={date} date={date} steps={steps} saveSteps={log=>save('steps',log)}/><button className="el-link" onClick={()=>go('Nutrition')}>Open meal journal</button></section>}
+   {fault&&<div role="alert"><p>Could not open records. No changes were made.</p><button onClick={()=>resetLoad(x=>x+1)}>Retry</button></div>}
+   {!snapshot&&!fault&&<p role="status">Opening your records…</p>}
+   {sessionError&&<p role="alert">{sessionError}</p>}
+   {snapshot&&route==='Home'&&<Home date={date} current={current} snapshot={snapshot} go={go} blocked={safetyBlocks.includes(date)}/>}
+   {snapshot&&route==='Fitness'&&<Fitness key={featureView} date={date} today={DEMO_DATE} days={effectiveDays} scheduledWorkouts={snapshot.scheduled} safetyBlocks={safetyBlocks} blockDate={blockDate} scheduleCustom={async (d,w)=>{if(d<=DEMO_DATE||!snapshot.days.some(day=>day.date===d)||snapshot.workouts.some(actual=>actual.date===d)||snapshot.scheduled.some(existing=>existing.date===d)||blocked.current.has(d))throw new Error('Date no longer eligible');await save('scheduled',{id:crypto.randomUUID(),templateId:w.id,date:d,name:w.name,exercises:[...w.exercises]});}} logs={snapshot.workouts} saveWorkout={log=>save('workouts',log)} removeWorkout={id=>remove('workouts',id)} onDateChange={canDate} initialView={featureView} customWorkouts={snapshot.custom} saveCustomWorkouts={async routines=>{for(const routine of routines)if(JSON.stringify(snapshot.custom.find(r=>r.id===routine.id))!==JSON.stringify(routine))await save('custom',routine);}}/>}
+   {snapshot&&route==='Nutrition'&&<Nutrition date={date} meals={snapshot.meals} plannedMeal={current?.meal??null} saveMeal={log=>save('meals',log)} removeMeal={id=>remove('meals',id)}/>}
+   {snapshot&&route==='Progress'&&<Progress snapshot={snapshot}/>}
+   {route==='More'&&<section className="el-section"><h1>More</h1><p>Signed in as {account.name}. Integrations are not connected.</p><p>{repo.mode==='local'?'These fictional entries are stored only in this browser.':'This review uses a local database. Do not enter personal records.'}</p><button disabled={leaving} onClick={async()=>{if(activeWrite.current){return;}setLeaving(true);await signOut();if(mounted.current)setLeaving(false);}}>Sign out</button></section>}
+  </main>
+  <nav aria-label="Main navigation"><div className="row">{routes.map(r=><button type="button" key={r} aria-current={route===r?'page':undefined} onClick={()=>go(r)}>{r}</button>)}</div></nav>
+ </>;
+}
+function Home({date,current,snapshot,go,blocked}:{blocked:boolean;date:string;current?:Snapshot['days'][number];snapshot:Snapshot;go:(r:Route,v?:'atelier'|'week'|'detail')=>void}){
+ const meals=snapshot.meals.filter(r=>r.date===date), work=snapshot.workouts.find(r=>r.date===date);
+ const steps=snapshot.steps.find(r=>r.date===date), energy=total(meals.map(m=>m.calories)), protein=total(meals.map(m=>m.protein));
+ return <>
+  <section className="el-hero" aria-labelledby="home-title"><span className="el-kicker">{dateLabel(date)}</span><h1 id="home-title">Room for a good day.</h1><p>Movement and nourishment, at your pace.</p><EditorialPhoto/>
+    <button className="el-primary" onClick={()=>go('Fitness','detail')}>{blocked||work?.outcome==='stopped'?'View workout safety status':current?.workout?'View today’s workout':'See fitness options'}</button></section>
+  <section className="el-section" aria-labelledby="numbers"><h2 id="numbers">Today in numbers</h2><dl className="el-metrics">
+   <div><dt>Steps</dt><dd><span className="el-metric-value">{steps?.steps.toLocaleString()??'—'}</span><span className="el-metric-meta">{steps?'Manual entry':'Not logged'}</span></dd></div>
+   <div><dt>Calories consumed</dt><dd><span className="el-metric-value">{energy.value??'—'}</span><span className="el-metric-meta">{energy.known?energy.known+' of '+energy.all+' logs':'No supplied values'}</span></dd></div>
+   <div><dt>Protein</dt><dd><span className="el-metric-value">{protein.value===null?'—':protein.value+' g'}</span><span className="el-metric-meta">{protein.known?protein.known+' of '+protein.all+' logs':'No supplied values'}</span></dd></div>
+  </dl></section>
+  <section className="el-section"><h2>Your day</h2><ul className="el-agenda">
+   <li><span className="el-daypart">Morning</span><span>{current?.workout??(current?'Rest and recovery':'No workout planned')}{blocked||work?.outcome==='stopped'?' · stopped':work?.outcome==='completed'?' · recorded':''}</span></li>
+   <li><span className="el-daypart">Midday</span><span>{current?.meal??'No meal planned'}</span></li>
+   <li><span className="el-daypart">Evening</span><span>Review the day at your own pace.</span></li>
+  </ul><div className="row"><button className="el-link" onClick={()=>go('Fitness','week')}>View the training week</button><button className="el-link" onClick={()=>go('Nutrition')}>Open meal journal</button></div></section>
+ </>;
+}
+function Progress({snapshot}:{snapshot:Snapshot}){
+ const observed=[...new Set([...snapshot.meals,...snapshot.workouts,...snapshot.steps].map(r=>r.date))].sort().reverse();
+ const complete=snapshot.workouts.filter(r=>r.outcome==='completed'||r.outcome==='modified').length;
+ const protein=total(snapshot.meals.map(r=>r.protein));
+ return <section className="el-section"><p className="el-kicker">The record</p><h1>Progress</h1>
+  <p>{observed.length?observed.length+' days with records. This is coverage, not a trend.':'No saved records yet. Missing days are not scored.'}</p>
+  <ul className="el-agenda"><li><span>Workouts</span><span>{complete} completed or modified</span></li><li><span>Meal logs</span><span>{snapshot.meals.length}</span></li><li><span>Protein</span><span>{protein.value===null?'No supplied values':protein.value+' g across '+protein.known+' of '+protein.all+' meal logs'}</span></li><li><span>Steps</span><span>{snapshot.steps.length?snapshot.steps.reduce((sum,r)=>sum+r.steps,0).toLocaleString()+' from '+snapshot.steps.length+' manually logged days':'No manual step records'}</span></li></ul>
+  {observed.length>0&&<><h2>Recorded dates</h2><ul>{observed.map(day=><li key={day}><time dateTime={day}>{dateLabel(day)}</time></li>)}</ul></>}
+ </section>;
+}

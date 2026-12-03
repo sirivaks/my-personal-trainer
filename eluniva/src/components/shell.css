@@ -1,0 +1,21 @@
+.wordmark-dot{color:var(--el-clay,#85452e)}
+.el-masthead label{display:flex;align-items:center;gap:.4rem;flex-wrap:wrap;justify-content:flex-end}
+.el-masthead input{width:auto;max-width:100%;min-height:44px}
+.utility{flex-wrap:wrap}
+nav .row button{min-width:0;overflow-wrap:anywhere;line-height:1.16}
+#journal{padding-bottom:calc(7rem + env(safe-area-inset-bottom))}
+#journal :is(button,input,select,a){scroll-margin-block-end:calc(6rem + env(safe-area-inset-bottom))}
+.sign-page main{padding-bottom:3rem}
+.sign-page .el-hero{max-width:680px;margin-inline:auto}
+.sign-page .el-image,.el-image{background:#ebdfd0}
+.el-masthead{flex-wrap:wrap}
+.el-masthead>*{min-width:0;max-width:100%;overflow-wrap:anywhere}
+.el-masthead label{justify-content:flex-start}
+.el-masthead input{min-width:0;max-inline-size:100%}
+.el-agenda li{grid-template-columns:minmax(0,5.4rem) minmax(0,1fr)}
+.el-agenda li>*{overflow-wrap:anywhere}
+.fit-shell{grid-template-columns:minmax(0,1fr)}
+.fit-shell>*{min-width:0}
+.fit-shell :is(p,h1,h2,h3,button,label){overflow-wrap:anywhere}
+.fit-shell .fit-list>div{flex-wrap:wrap;min-width:0}
+.fit-shell .fit-list section,.fit-shell .fit-actions{min-width:0;max-width:100%}

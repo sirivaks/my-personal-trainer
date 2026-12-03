@@ -1,0 +1,61 @@
+:root{
+ --el-ivory:#fffcf7;--el-espresso:#302b27;--el-clay:#823f2e;--el-muted:#655952;--el-hairline:#d6c9bc;--el-focus:#693121;
+ --el-gutter:24px;--el-stack:40px;--el-room:32px;--el-display-size:clamp(2.5rem,11vw,3rem);--el-figure-size:2rem;
+ --el-editorial:"Bodoni Moda",Georgia,serif;--el-interface:"DM Sans",system-ui,sans-serif
+}
+html{scroll-padding-bottom:88px}
+body{background:var(--el-ivory);color:var(--el-espresso);font-family:var(--el-interface)}
+header,main{padding-inline:var(--el-gutter)}
+header{padding-top:24px}
+.utility,.el-section-top{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.wordmark{font-family:var(--el-editorial);font-weight:600;font-size:2rem;letter-spacing:-.075em}
+.tag{border-radius:0;background:none;padding:0;margin:0;color:var(--el-muted);font-size:.74rem;font-weight:500;letter-spacing:0}
+#announcement{padding:0 var(--el-gutter);min-height:0;max-width:760px;font-size:.88rem}
+#announcement:not(:empty){padding-top:8px}
+.el-masthead{border-top:1px solid var(--el-hairline);display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:20px;padding-top:12px;color:var(--el-muted);font-size:.76rem;letter-spacing:.06em;text-transform:uppercase}
+.el-quick,.el-link{background:transparent!important;border:0!important;padding:0!important;border-radius:0!important;color:var(--el-clay)!important;text-decoration:underline;text-underline-offset:5px;font-weight:650}
+button{background:var(--el-clay);border-color:var(--el-clay);border-radius:4px}
+button.secondary{border-color:var(--el-hairline);color:var(--el-clay);background:transparent}
+button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,main:focus-visible{outline-color:var(--el-focus)}
+h1,h2{font-family:var(--el-editorial);font-weight:560;letter-spacing:-.045em}
+h1{font-size:var(--el-display-size)}
+h2{font-size:var(--el-figure-size);margin:.2em 0}
+.el-hero,.el-section{margin-top:var(--el-stack)}
+.el-hero{margin-top:var(--el-room)}
+.el-hero h1{margin:0 0 14px;line-height:1.06;max-width:15ch}
+.el-hero p{color:var(--el-muted);max-width:43ch;margin:0 0 18px}
+.el-image{position:relative;aspect-ratio:2.1;overflow:hidden;background:var(--sand);margin:0 0 16px}
+.el-image img{display:block;position:absolute;width:100%;height:100%;object-fit:cover;object-position:center 46%}
+.el-image img[hidden]{display:none}
+.el-primary{padding-inline:18px;font-weight:660}
+.el-kicker{color:var(--el-clay);text-transform:uppercase;letter-spacing:.12em;font-weight:700;font-size:.7rem}
+.el-metrics{margin:15px 0 0;padding:0;border-top:1px solid var(--el-hairline);display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.el-metrics>div{padding:12px 4px 9px 0}
+.el-metrics dt{font-size:.75rem;font-weight:690}
+.el-metrics dd{margin:0}
+.el-metric-value{font-family:var(--el-editorial);font-size:var(--el-figure-size);line-height:1.02;display:block;margin:5px 0}
+.el-metric-meta{display:block;font-size:.73rem;line-height:1.35;color:var(--el-muted);overflow-wrap:anywhere}
+.el-section-top h2{margin:0}
+.el-section .card,.hero,.card{border-radius:4px}
+.el-section>.card{border:0;border-block:1px solid var(--el-hairline);padding:16px 0;margin:0}
+.el-section>.card h2:not(.el-chronology-title){font-size:1.7rem}
+.el-agenda{list-style:none;padding:0;margin:12px 0}
+.el-agenda li{display:grid;grid-template-columns:5.4rem 1fr;gap:8px;border-top:1px solid var(--el-hairline);padding:13px 0;margin:0}
+.el-agenda .el-daypart{font-size:.79rem;color:var(--el-muted)}
+.el-log-panel{background:#f6eee5;border:1px solid var(--el-hairline);padding:14px;margin:12px 0 0}
+.el-log-panel fieldset{min-width:0;border:0;padding:0;margin:0}
+.el-log-panel legend{font-weight:725}
+.el-log-panel label{font-size:.84rem}
+.el-log-panel p{font-size:.83rem}
+.el-log-panel .el-error{color:#872f24;font-weight:650;margin:3px 0}
+.el-log-panel [aria-invalid=true]{border-color:#872f24}
+.el-log-panel[hidden]{display:none}
+.el-chronology-title{margin-bottom:12px}
+nav button[aria-current=page]{color:var(--el-clay);background:none;text-decoration:underline;text-underline-offset:6px}
+nav button{border-radius:0}
+@media(max-width:360px){:root{--el-gutter:20px}
+.el-metrics{gap:5px}
+.el-metrics dt{font-size:.69rem}
+.el-masthead{font-size:.7rem}}
+@media(min-width:640px){.el-image{aspect-ratio:2.8}
+.el-hero{margin-top:var(--el-stack)}}

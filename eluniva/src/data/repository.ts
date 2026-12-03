@@ -1,0 +1,94 @@
+import {createClient} from '@supabase/supabase-js';
+import {demoDays,empty,DEMO_ACCOUNTS,type Account,type Day,type WorkoutLog,type MealLog,type StepLog,type CustomWorkout,type ScheduledWorkout,type Snapshot} from '../domain/models';
+type Entity = WorkoutLog | MealLog | StepLog | CustomWorkout;
+type Collection='workouts'|'meals'|'steps'|'custom'|'scheduled';
+export interface Repository {
+ mode:'local'|'supabase';
+ account():Promise<Account|null>;
+ signIn(emailOrId:string,password:string):Promise<Account>;
+ signOut():Promise<void>;
+ onSessionChange(listener:(account:Account|null)=>void):()=>void;
+ read(account:string):Promise<Snapshot>;
+ save<K extends Collection>(account:string,kind:K,row:Snapshot[K][number]):Promise<void>;
+ remove(account:string,kind:Collection,id:string):Promise<void>;
+}
+const sessionKey='eluniva:synthetic:active:v1';
+const dataKey=(id:string)=>'eluniva:synthetic:data:v1:'+id;
+const replace=(rows:Entity[],row:Entity)=>rows.some(r=>r.id===row.id)?rows.map(r=>r.id===row.id?row:r):[...rows,row];
+export function makeLocal(storage:Pick<Storage,'getItem'|'setItem'|'removeItem'>):Repository {
+ const signed=()=>DEMO_ACCOUNTS.find(a=>a.id===storage.getItem(sessionKey))??null;
+ const owned=(id:string)=>{if(signed()?.id!==id)throw new Error('Session changed');};
+ const get=(id:string):Snapshot=>{owned(id);const raw=storage.getItem(dataKey(id));return {...empty,days:demoDays(id),...(raw?JSON.parse(raw):{})};};
+ return {
+  mode:'local',
+  account:async()=>signed(),
+  signIn:async(id)=>{const a=DEMO_ACCOUNTS.find(a=>a.id===id);if(!a)throw new Error('Unknown synthetic account');storage.setItem(sessionKey,id);return a;},
+  signOut:async()=>{storage.removeItem(sessionKey);},
+  onSessionChange(listener){const cb=(e:StorageEvent)=>{if(e.key===sessionKey)listener(signed());};window.addEventListener('storage',cb);return ()=>window.removeEventListener('storage',cb);},
+  read:async id=>get(id),
+  save:async(id,kind,row)=>{const before=get(id);if(kind==='scheduled'){const r=row as ScheduledWorkout;if(r.date<='2026-12-07'||!before.days.some(d=>d.date===r.date)||before.workouts.some(w=>w.date===r.date)||before.scheduled.some(w=>w.date===r.date&&w.id!==r.id))throw new Error('Date no longer eligible');}storage.setItem(dataKey(id),JSON.stringify({...before,[kind]:replace(before[kind],row)}));},
+  remove:async(id,kind,row)=>{const before=get(id);storage.setItem(dataKey(id),JSON.stringify({...before,[kind]:before[kind].filter(r=>r.id!==row)}));},
+ };
+}
+type BackendRow=Record<string,unknown>;
+const accountFrom=(u:{id:string;email?:string})=>({id:u.id,name:u.email?.split('@')[0]??'Member'});
+const table={workouts:'workout_logs',meals:'meal_logs',steps:'steps_logs',custom:'workout_templates',scheduled:'scheduled_workouts'} as const;
+const str=(v:unknown)=>typeof v==='string'?v:'';
+const num=(v:unknown)=>typeof v==='number'?v:null;
+const obj=(v:unknown):BackendRow=>typeof v==='object'&&v!==null?v as BackendRow:{};
+function makeSupabase(url:string,key:string):Repository {
+ const client=createClient(url,key,{auth:{autoRefreshToken:true,persistSession:true,detectSessionInUrl:false,storageKey:'eluniva-isolated-local-auth-v1'}});
+ const getAccount=async()=>{const {data,error}=await client.auth.getUser();if(error&&error.name!=='AuthSessionMissingError')throw error;return data.user?accountFrom(data.user):null;};
+ const assertAccount=async(id:string)=>{if((await getAccount())?.id!==id)throw new Error('Session changed');};
+ const readRows=async(name:string,owner:string)=>{const {data,error}=await client.from(name).select().eq('owner_id',owner);if(error)throw error;return (data??[]) as BackendRow[];};
+ return {
+  mode:'supabase',account:getAccount,
+  signIn:async(email,password)=>{const {data,error}=await client.auth.signInWithPassword({email,password});if(error||!data.user)throw new Error('Unable to sign in');return accountFrom(data.user);},
+  signOut:async()=>{const {error}=await client.auth.signOut({scope:'local'});if(error)throw error;},
+  onSessionChange(listener){const {data}=client.auth.onAuthStateChange((event,session)=>{if(event==='SIGNED_IN'||event==='SIGNED_OUT')listener(session?accountFrom(session.user):null);});return ()=>data.subscription.unsubscribe();},
+  read:async(id)=>{
+   await assertAccount(id);
+   const [plans,w,m,s,c,copies]=await Promise.all(['weekly_plans',table.workouts,table.meals,table.steps,table.custom,table.scheduled].map(t=>readRows(t,id)));
+   return {
+    days:plans.filter(p=>p.status==='active').flatMap(p=>Array.isArray(p.days)?p.days.map((item:unknown):Day=>{const d=obj(item);return {date:str(d.date??d.local_date),workout:str(d.workout)||null,meal:str(d.meal)||null};}):[]),
+    workouts:w.map(r=>({id:str(r.id),date:str(r.local_date),name:str(r.workout_name),outcome:r.outcome as WorkoutLog['outcome'],loadKg:num(r.load_kg),exercises:Array.isArray(r.exercises)?r.exercises as WorkoutLog['exercises']:[]})),
+    meals:m.map(r=>({id:str(r.id),date:str(r.local_date),name:str(r.meal_name),portion:str(r.portion)||null,calories:num(r.calories),protein:num(r.protein_g),carbs:num(r.carbs_g),fat:num(r.fat_g),fibre:num(r.fibre_g)})),
+    steps:s.map(r=>({id:str(r.id),date:str(r.local_date),steps:num(r.steps)??0})),
+    scheduled:copies.map(r=>({id:str(r.id),name:str(r.name),templateId:str(r.template_id),date:str(r.local_date),exercises:Array.isArray(r.exercises)?r.exercises.filter((e):e is string=>typeof e==='string'):[]})),
+    custom:c.map(r=>({id:str(r.id),name:str(r.name),exercises:Array.isArray(r.exercises)?r.exercises.filter((e):e is string=>typeof e==='string'):[]})),
+   };
+  },
+  save:async(id,kind,row)=>{
+   await assertAccount(id);
+   let fields:BackendRow;
+   switch(kind){
+   case 'workouts':{const r=row as WorkoutLog;fields={local_date:r.date,workout_name:r.name,outcome:r.outcome,load_kg:r.loadKg,exercises:r.exercises??[]};break;}
+   case 'meals':{const r=row as MealLog;fields={local_date:r.date,meal_name:r.name,portion:r.portion,calories:r.calories,protein_g:r.protein,carbs_g:r.carbs,fat_g:r.fat,fibre_g:r.fibre};break;}
+   case 'steps':{const r=row as StepLog;fields={local_date:r.date,steps:r.steps};break;}
+   case 'scheduled':{const r=row as ScheduledWorkout;const {error}=await client.from(table.scheduled).upsert({owner_id:id,id:r.id,template_id:r.templateId,local_date:r.date,name:r.name,exercises:r.exercises},{onConflict:'id',ignoreDuplicates:true});if(error)throw error;return;}
+   case 'custom':{const r=row as CustomWorkout;fields={name:r.name,exercises:r.exercises};break;}
+   }
+   const db=client.from(table[kind]);
+   const read=kind==='steps'?db.select('id').eq('owner_id',id).eq('local_date',(row as StepLog).date):db.select('id').eq('owner_id',id).eq('id',row.id);
+   const {data:present,error:readError}=await read.maybeSingle();
+   if(readError)throw readError;
+   if(present){
+    const mutable={...fields};delete mutable.local_date;
+    const {error}=await db.update(mutable).eq('owner_id',id).eq('id',present.id).select('id').single();
+    if(error)throw error;
+    return;
+   }
+   const {error}=await db.upsert({owner_id:id,id:row.id,...fields},{onConflict:'id',ignoreDuplicates:true});
+   if(error)throw error;
+  },
+  remove:async(id,kind,row)=>{await assertAccount(id);const {error}=await client.from(table[kind]).delete().eq('id',row).eq('owner_id',id);if(error)throw error;},
+ };
+}
+export function openRepository():Repository {
+ const url=import.meta.env.VITE_SUPABASE_URL?.trim(),key=import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY?.trim();
+ if(!url&&!key)return makeLocal(window.localStorage);
+ if(!url||!key||!key.startsWith('sb_publishable_'))throw new Error('Set a loopback Supabase URL and publishable key');
+ const endpoint=new URL(url);
+ if(endpoint.protocol!=='http:'||!['localhost','127.0.0.1','[::1]'].includes(endpoint.hostname))throw new Error('Only local Supabase is enabled before privacy approval');
+ return makeSupabase(endpoint.origin,key);
+}

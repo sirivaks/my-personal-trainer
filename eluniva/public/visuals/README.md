@@ -1,0 +1,11 @@
+# Fitness Atelier editorial asset library
+
+Use the semantic category map in `manifest.json`. Resolve each path relative to this directory; at app root use `visuals/` before the path. Bind width/height and object-position from the manifest, use standard srcset candidates 480w and 960w, and lazy-load assets below the fold. Prefer explicit CSS aspect ratio to avoid layout shifts. Use the manifest's blank alt with adjacent titles (decorative use); its descriptive alt is provided only for an informative placement without an equivalent caption.
+
+If there is no matching category, use fitness-recovery. If an image fails, use its warm beige fallback without removing any title, label or control. Never reuse these photos for form or instruction; use separately reviewed instructional assets instead.
+
+Original generated editorial still lifes with no supplied reference assets and no external library dependency. App installation/use requires no external image service. Output rights are subject to applicable OpenAI terms. These photos make no exclusivity or clearance claim. Do not change the meaning of an existing asset ID when replacing the source; increment the version.
+
+The Atelier landing uses `fitness-atelier-portrait`, a separate 2:3 hero with an editorial arch-safe crop. Weekly Workout uses the 3:2 still lifes. The portrait is fictional and not an instructional photograph.
+
+The Home image is carried forward from ELU-11. Bodoni Moda and DM Sans are unmodified, upright fonts extracted from ELU-11 and redistributed under the included SIL Open Font License texts. Only normal font files ship. Use `import.meta.env.BASE_URL` for public asset URLs in React.
