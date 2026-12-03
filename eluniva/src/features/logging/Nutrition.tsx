@@ -54,7 +54,6 @@ export function Nutrition({
   const mealOptions = options?.length ? options : fallbackOptions;
   const [selectedByDay, setSelectedByDay] = useState<Record<string, string>>({});
   const selected = selectedByDay[date] ?? plannedMeal;
-  const activeName = selected ?? mealOptions[0]?.name;
   const [draft, setDraft] = useState<Draft | null>(null);
   const [deleteId, setDeleteId] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
@@ -62,9 +61,9 @@ export function Nutrition({
   const [invalid, setInvalid] = useState<'meal' | NutrientField | null>(null);
   const [status, setStatus] = useState('');
   const form = draft?.date === date || draft?.mode === 'edit' ? draft : null;
-  const visible = form ?? makeDraft(date, activeName);
+  const visible = form ?? makeDraft(date);
   const loggedHere = meals.filter((meal) => meal.date === date);
-  const history = [...meals].sort((a, b) => b.date.localeCompare(a.date));
+  const history = meals.filter((meal) => meal.date !== date).sort((a, b) => b.date.localeCompare(a.date));
   const [forceOptional, setForceOptional] = useState(false);
 
   function resetFeedback() {
@@ -134,9 +133,33 @@ export function Nutrition({
   function chooseMeal(option: MealOption) {
     void perform(() => onSelectMeal?.(date, option), () => {
       setSelectedByDay((old) => ({ ...old, [date]: option.name }));
-      start(null);
+      start(makeDraft(date, option.name));
+      editor.current?.focus();
       setStatus('Meal selected. Nothing logged yet.');
     }, 'Meal preference was not saved. Try selecting it again.');
+  }
+
+
+  function renderEntries(entries: readonly MealLog[]) {
+    return entries.map((meal) => <article key={meal.id}>
+        <h3>{meal.name}</h3>
+        {(meal.date !== date || meal.portion) && <p>{meal.date !== date && <time dateTime={meal.date}>{dateLabel(meal.date)}</time>}{meal.date !== date && meal.portion && ' · '}{meal.portion}</p>}
+        <p className="small">{nutrientFields.map(([key, title, unit]) => title + ': ' + (nutrientValue(meal, key) === null ? 'not recorded' : nutrientValue(meal, key) + ' ' + unit)).join(' · ')}</p>
+        {!readOnly && <div className="row">{deleteId === meal.id ? <>
+          <button type="button" disabled={pending} onClick={() => void perform(() => removeMeal(meal.id), () => {
+            setDeleteId(null);
+            if (draft?.id === meal.id) start(null);
+            setStatus('Meal deleted.');
+          }, 'Meal was not deleted. Try confirming again.')}>Confirm delete</button>
+          <button className="secondary" type="button" disabled={pending} onClick={() => { setDeleteId(null); resetFeedback(); }}>Keep entry</button>
+          {error && <p className="el-error">{error}</p>}
+        </> : <>
+          <button className="secondary" type="button" disabled={pending} onClick={() => start(makeDraft(meal.date, '', 'edit', meal))}>Edit</button>
+          <button className="secondary" type="button" disabled={pending} onClick={() => start(makeDraft(date, '', 'repeat', meal))}>Repeat as draft</button>
+          <button className="secondary" type="button" disabled={pending} onClick={() => { setDeleteId(meal.id); resetFeedback(); }}>Delete</button>
+        </>}</div>}
+        <hr />
+    </article>);
   }
 
   return <div className="nutrition-logging">
@@ -145,12 +168,23 @@ export function Nutrition({
     <select id={id + 'day'} value={date} disabled={pending} onChange={(event) => {
       start(null); onDateChange(event.currentTarget.value);
     }}>{dates.map((day) => <option key={day} value={day}>{dateLabel(day)}</option>)}</select></>}
+    <section className="card">
+      <h2>Nutrition totals</h2>
+      {!loggedHere.length ? <p>No meals logged for this day.</p> : <ul>{nutrientFields.map(([key, title, unit]) => {
+        const coverage = numericCoverage(loggedHere.map((meal) => nutrientValue(meal, key)));
+        return <li key={key}>{title}: {coverage.subtotal === null ? 'Not recorded' : coverage.subtotal + ' ' + unit}
+          <span className="small"> ({coverage.supplied === 0 ? 'Unavailable' : coverage.supplied < coverage.eligible ? 'Partial' : 'Logged meals only'} · {coverage.supplied} of {coverage.eligible} entries)</span>
+        </li>;
+      })}</ul>}
+    </section>
+    <section className="card" aria-label="Meal journal for the selected day">
+      <h2>Meal journal</h2>
+      {!loggedHere.length && <p>No meals logged for this day.</p>}
+      {renderEntries(loggedHere)}
+      {!readOnly && <button className="secondary" type="button" disabled={pending} onClick={() => { start(makeDraft(date)); editor.current?.focus(); }}>Add food</button>}
+    </section>
     {!readOnly && <section className="card">
-      <h2>Meal options</h2>
-      <p>Pick a meal for this day. This does not log it.</p>
-      <div className="row">{mealOptions.map((option) => <button key={option.id} type="button" className="secondary"
-        aria-pressed={selected === option.name} disabled={pending || !!form}
-        onClick={() => chooseMeal(option)}>{option.name}</button>)}</div>
+      <h2>{visible.mode === 'edit' ? 'Edit meal' : visible.mode === 'repeat' ? 'Repeat meal' : 'Log food'}</h2>
       <form onSubmit={submitMeal} noValidate className="controls">
         {visible.date !== date && <p className="small">Editing the meal from <time dateTime={visible.date}>{dateLabel(visible.date)}</time>.</p>}
         <label htmlFor={id + 'meal'}>Meal name</label>
@@ -180,37 +214,20 @@ export function Nutrition({
         </div>
       </form>
     </section>}
-    <section className="card">
-      <h2>Nutrition totals</h2>
-      {!loggedHere.length ? <p>No meals logged for this day.</p> : <ul>{nutrientFields.map(([key, title, unit]) => {
-        const coverage = numericCoverage(loggedHere.map((meal) => nutrientValue(meal, key)));
-        return <li key={key}>{title}: {coverage.subtotal === null ? 'Not recorded' : coverage.subtotal + ' ' + unit}
-          <span className="small"> ({coverage.supplied === 0 ? 'Unavailable' : coverage.supplied < coverage.eligible ? 'Partial' : 'Logged meals only'} · {coverage.supplied} of {coverage.eligible} entries)</span>
-        </li>;
-      })}</ul>}
-    </section>
-    <section className="card">
-      <h2>Meal journal</h2>
-      {history.length === 0 && <p>No meals logged.</p>}
-      {history.map((meal) => <article key={meal.id}>
-        <h3>{meal.name}</h3>
-        {(meal.date !== date || meal.portion) && <p>{meal.date !== date && <time dateTime={meal.date}>{dateLabel(meal.date)}</time>}{meal.date !== date && meal.portion && ' · '}{meal.portion}</p>}
-        <p className="small">{nutrientFields.map(([key, title, unit]) => title + ': ' + (nutrientValue(meal, key) === null ? 'not recorded' : nutrientValue(meal, key) + ' ' + unit)).join(' · ')}</p>
-        {!readOnly && <div className="row">{deleteId === meal.id ? <>
-          <button type="button" disabled={pending} onClick={() => void perform(() => removeMeal(meal.id), () => {
-            setDeleteId(null);
-            if (draft?.id === meal.id) start(null);
-            setStatus('Meal deleted.');
-          }, 'Meal was not deleted. Try confirming again.')}>Confirm delete</button>
-          <button className="secondary" type="button" disabled={pending} onClick={() => { setDeleteId(null); resetFeedback(); }}>Keep entry</button>
-          {error && <p className="el-error">{error}</p>}
-        </> : <>
-          <button className="secondary" type="button" disabled={pending} onClick={() => start(makeDraft(meal.date, '', 'edit', meal))}>Edit</button>
-          <button className="secondary" type="button" disabled={pending} onClick={() => start(makeDraft(date, '', 'repeat', meal))}>Repeat as draft</button>
-          <button className="secondary" type="button" disabled={pending} onClick={() => { setDeleteId(meal.id); resetFeedback(); }}>Delete</button>
-        </>}</div>}
-        <hr />
-      </article>)}
-    </section>
+    {history.length > 0 && <section className="card" aria-label="Meals from other dates">
+      <h2>Other dates</h2>
+      {renderEntries(history)}
+    </section>}
+    {!readOnly && <section className="card">
+      <details>
+        <summary>Planned meals</summary>
+        {selected && <p>Selected: {selected}</p>}
+        <p>Pick an option for this day. It won’t appear in your diary unless you log it.</p>
+        <div className="row">{mealOptions.map((option) => <button key={option.id} type="button" className="secondary"
+          aria-pressed={selected === option.name} disabled={pending || !!form}
+          onClick={() => chooseMeal(option)}>{option.name}</button>)}</div>
+      </details>
+    </section>}
+
   </div>;
 }

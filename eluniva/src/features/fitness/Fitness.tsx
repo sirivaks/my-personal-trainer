@@ -39,6 +39,12 @@ function actualSummary(actual:NonNullable<WorkoutLog['exercises']>[number]) {
 }
 const dateFmt=(s:string,options:Intl.DateTimeFormatOptions)=>new Intl.DateTimeFormat('en-GB',{...options,timeZone:'UTC'}).format(new Date(s+'T12:00:00Z'))
 const readable=(s:string)=>dateFmt(s,{weekday:'short',day:'numeric',month:'short'})
+function weekCaption(start:string) {
+  const end=addDays(start,6)
+  if(start.slice(0,7)===end.slice(0,7))return Number(start.slice(-2))+'–'+dateFmt(end,{day:'numeric',month:'short',year:'numeric'})
+  const acrossYear=start.slice(0,4)!==end.slice(0,4)
+  return dateFmt(start,{day:'numeric',month:'short',...(acrossYear?{year:'numeric'}:{})})+' – '+dateFmt(end,{day:'numeric',month:'short',year:'numeric'})
+}
 function Photo({kind,className=''}:{kind:keyof typeof visual;className?:string}) {
   const [failed, setFailed]=useState(false)
   return <figure aria-hidden="true" className={'fit-photo '+className}>{!failed&&<img src={import.meta.env.BASE_URL+"visuals/images/"+visual[kind]+"-v1-480.webp"} alt="" onError={()=>setFailed(true)}/>}</figure>
@@ -96,7 +102,8 @@ export function Fitness({date, today, days, logs, saveWorkout, removeWorkout, on
     onDateChange(d)
   }
   function openDate(d:string, to:View='detail', actualId:string|null=null) {setCustomActive(null);setOpenedLogId(actualId);select(d);move(to)}
-  function selectWeek(d:string){if(!validDay(d))return;setWeek(monday(d));select(d)}
+  function browseWeek(d:string){if(validDay(d))setWeek(monday(d))}
+  function openWeekDay(d:string){if(!validDay(d)||pending)return;browseWeek(d);openDate(d)}
   function revise(patch:Partial<ReturnType<typeof blankSession>>){setSession(previous=>({...previous,...patch}));setError('')}
   function togglePlan(){setCustomActive(null);setOpenedLogId(null);move('week');setWeek(monday(date))}
   const activeExercises=customActive?.exercises??(dateSnapshot&&dateSnapshot.name===current.name?dateSnapshot.exercises:undefined)
@@ -147,7 +154,7 @@ export function Fitness({date, today, days, logs, saveWorkout, removeWorkout, on
   const hero=(d:string, weekly=false)=>{
     const info=forDate(d), label=info.status==='Stopped'?'Session stopped':info.name??(info.entry?'Space to recover.':'Make time to move.')
     const kind=weekly?info.guarded||!info.name?'recovery':/walk/i.test(info.name)?'cardio':/mobility/i.test(info.name)?'mobility':'strength':'atelier'
-    return <section className="fit-feature"><div><p className="fit-kicker">{d===baseToday?'Today · ':''}{readable(d)} · {info.status}</p>{weekly?<h2>{label}</h2>:title(label)}
+    return <section className="fit-feature"><div><p className="fit-kicker">{weekly?info.status:<>{d===baseToday?'Today · ':''}{readable(d)} · {info.status}</>}</p>{weekly?<h2>{label}</h2>:title(label)}
     <p>{info.guarded?'This session can’t be started or resumed.':info.guide?info.guide.length+' min · '+info.guide.movements.length+' movements':info.snapshot?info.snapshot.exercises.length+' exercises · Scheduled custom workout':info.entry?'Plan space for recovery.':'Choose a date or build an active week from Home.'}</p>
     <div className="fit-actions"><Primary onClick={()=>openDate(d)}>{choose(d)}</Primary></div></div>
     <Photo key={kind} kind={kind} className={weekly?'fit-week-photo':'fit-portrait'}/>
@@ -196,22 +203,28 @@ export function Fitness({date, today, days, logs, saveWorkout, removeWorkout, on
   </>}
   {view==='week'&&<>
     {heading('Training calendar')}
-    <div><p className="fit-kicker">Fitness planning</p>{title('Training week.')}<p>{readable(week)} to {readable(addDays(week,6))}</p>
-      <div className="fit-actions">
-        <button className="fit-small" type="button" aria-label="Previous week" onClick={()=>selectWeek(addDays(week,-7))}>‹</button>
-        <button className="fit-small" type="button" aria-label="Next week" onClick={()=>selectWeek(addDays(week,7))}>›</button>
-        <label className="fit-date">Go to date<input type="date" min="2000-01-01" max="2099-12-31" value={date} onChange={e=>selectWeek(e.target.value)}/></label>
-        {date!==baseToday&&<LinkButton onClick={()=>selectWeek(baseToday)}>Today</LinkButton>}
+    <div className="fit-week">
+      {title('Training week.')}
+      <div className="fit-week-controls" role="group" aria-label="Training week navigation">
+        <button className="fit-small" type="button" aria-label="Previous week" disabled={!validDay(addDays(week,-7))} onClick={()=>browseWeek(addDays(week,-7))}>‹</button>
+        <p className="fit-week-context" aria-live="polite">{weekCaption(week)}</p>
+        <button className="fit-small" type="button" aria-label="Next week" disabled={!validDay(addDays(week,7))} onClick={()=>browseWeek(addDays(week,7))}>›</button>
+        <details className="fit-week-picker">
+          <summary aria-label="Open calendar picker"><svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round"><rect x="3.5" y="5.5" width="17" height="15" rx="2"/><path d="M7.5 3.5v4m9-4v4m-13 3.5h17"/></svg></summary>
+          <div className="fit-week-picker-panel">
+            <label>Choose a calendar date<input type="date" min="2000-01-01" max="2099-12-31" value={date} onChange={e=>openWeekDay(e.target.value)}/></label>
+            <button type="button" className="fit-small" onClick={e=>{browseWeek(baseToday);const picker=e.currentTarget.closest('details');picker?.removeAttribute('open');picker?.querySelector('summary')?.focus()}}>Current week</button>
+          </div>
+        </details>
       </div>
-      <div className="fit-weekdates" role="group" aria-label="Choose a training day">{Array.from({length:7},(_,i)=>addDays(week,i)).map(d=>{const {status}=forDate(d);const mark=({Planned:'•',Rest:'○',Completed:'✓',Modified:'~',Stopped:'!', 'Recovery chosen':'○',Skipped:'–','No plan':'–'} as Record<string,string>)[status]??'–';return <button type="button" key={d} aria-current={d===baseToday?'date':undefined} aria-pressed={d===date} aria-label={readable(d)+', '+status+(d===baseToday?', today':'')} onClick={()=>select(d)}>{dateFmt(d,{weekday:'short'})}<b>{Number(d.slice(-2))}</b><span aria-hidden="true">{mark}</span></button>})}</div>
-      <p className="fit-legend">• Planned · ○ Rest · ✓ Complete · ~ Modified · ! Stopped · – No session</p>
+      <div className="fit-weekdates" role="group" aria-label="Choose a training day">{Array.from({length:7},(_,i)=>addDays(week,i)).map(d=>{const {status}=forDate(d);const mark=({Planned:'•',Rest:'○',Completed:'✓',Modified:'~',Stopped:'!', 'Recovery chosen':'○',Skipped:'–','No plan':'–'} as Record<string,string>)[status]??'–';return <button type="button" key={d} aria-current={d===baseToday?'date':undefined} aria-pressed={d===date} aria-label={readable(d)+', '+status+(d===baseToday?', today':'')} onClick={()=>openWeekDay(d)}>{dateFmt(d,{weekday:'short'})}<b>{Number(d.slice(-2))}</b><span aria-hidden="true">{mark}</span></button>})}</div>
     </div>
-    {hero(date,true)}
-    <section className="fit-list"><h2>Upcoming</h2>{Array.from({length:7},(_,i)=>addDays(week,i)).filter(d=>d>date).map(d=><div key={d}><section><time dateTime={d}>{readable(d)}</time><p>{forDate(d).name??forDate(d).status}</p></section><LinkButton onClick={()=>select(d)}>Select</LinkButton></div>)}</section>
+    {monday(date)===week&&hero(date,true)}
+    <section className="fit-list"><h2>Upcoming</h2>{Array.from({length:7},(_,i)=>addDays(week,i)).filter(d=>d>date).map(d=><div key={d}><section><time dateTime={d}>{readable(d)}</time><p>{forDate(d).name??forDate(d).status}</p></section><button type="button" className="fit-week-open" aria-label={'Open '+readable(d)+', '+forDate(d).status} onClick={()=>openWeekDay(d)}>Open</button></div>)}</section>
   </>}
   {view==='detail'&&<>
     {heading('Workout guide','week')}
-    <section className="fit-compact workout-header"><div><p className="fit-kicker">{current.status}</p>{title(current.guarded?'Session stopped':current.name??'Rest and recovery.')}
+    <section className="fit-compact workout-header"><div><p className="fit-kicker">{current.status}</p>{title(current.guarded?'Session stopped':current.name??(current.entry?'Rest and recovery.':'No workout planned.'))}
     {activeGuide?<p>{activeGuide.length} min · {activeGuide.movements.length} movements</p>:activeExercises?<p>{activeExercises.length} exercises</p>:null}</div>
     <Photo key={current.guarded?'recovery':/walk/i.test(workoutName)?'cardio':'strength'} kind={current.guarded?'recovery':/walk/i.test(workoutName)?'cardio':'strength'} className="fit-detail-photo workout-header-media"/></section>
     {current.guarded?<section className="fit-stop" aria-label="Workout safety"><h2>Safety comes first.</h2><p>This session cannot be restarted or replaced. If you have a real emergency, contact local emergency services.</p>{!readOnly&&retry.current?.outcome==='stopped'&&<Primary disabled={pending} onClick={()=>{if(retry.current)void record('stopped',undefined,retry.current)}}>Retry saving stop</Primary>}</section>:

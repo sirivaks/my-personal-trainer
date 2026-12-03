@@ -14,10 +14,10 @@ const journalDateLabel=(d:string)=>new Intl.DateTimeFormat('en-GB',{
  weekday:'short',day:'numeric',month:'short',year:d.slice(0,4)===DEMO_DATE.slice(0,4)?undefined:'numeric',timeZone:'UTC',
 }).format(new Date(d+'T12:00:00Z'));
 function Wordmark(){return <span className="wordmark">eluniva<span className="wordmark-dot">.</span></span>;}
-function EditorialPhoto() {
+function EditorialPhoto({compact=false}:{compact?:boolean}={}) {
  const [missing,setMissing]=useState(false);
  const dir=import.meta.env.BASE_URL+'visuals/images/';
- return <figure className="el-image" aria-hidden="true">{!missing&&<img src={dir+'home-editorial-v1-480.webp'} srcSet={dir+'home-editorial-v1-480.webp 480w, '+dir+'home-editorial-v1-960.webp 960w'} sizes="(max-width: 640px) 90vw, 680px" alt="" onError={()=>setMissing(true)}/>}</figure>;
+ return <figure className="el-image" aria-hidden="true">{!missing&&<img src={dir+'home-editorial-v1-480.webp'} srcSet={dir+'home-editorial-v1-480.webp 480w, '+dir+'home-editorial-v1-960.webp 960w'} sizes={compact?'112px':'(max-width: 640px) 90vw, 680px'} alt="" onError={()=>setMissing(true)}/>}</figure>;
 }
 export function App({repo}:{repo:Repository}){
  const [account,setAccount]=useState<Account|null>(null);
@@ -136,7 +136,7 @@ function Journal({account,repo,signOut,sessionError}:{account:Account;repo:Repos
  const steps=snapshot?.steps.find(r=>r.date===date)??null;
  return <div className="el-journal-shell">
   <a className="skip" href="#journal" onClick={e=>{e.preventDefault();document.getElementById('journal')?.focus();}}>Skip to content</a>
-  <header className="el-compact-header">
+  <header className={route==='Home'?'el-compact-header el-home-header':'el-compact-header'}>
    <div className="el-brand"><Wordmark/></div>
    <div className="el-date-actions">
     <div className="el-date-field">
@@ -151,7 +151,7 @@ function Journal({account,repo,signOut,sessionError}:{account:Account;repo:Repos
    {fault&&<div role="alert"><p>Could not open records. No changes were made.</p><button onClick={()=>resetLoad(x=>x+1)}>Retry</button></div>}
    {!snapshot&&!fault&&<p role="status">Opening your records…</p>}
    {sessionError&&<p role="alert">{sessionError}</p>}
-   {snapshot&&route==='Home'&&<Home date={date} current={current} snapshot={snapshot} go={go} blocked={safetyBlocks.includes(date)}/>}
+   {snapshot&&route==='Home'&&<Home name={account.name} date={date} current={current} snapshot={snapshot} go={go} blocked={safetyBlocks.includes(date)}/>}
    {snapshot&&route==='Fitness'&&<Fitness readOnly={repo.readOnly} key={featureView} date={date} today={DEMO_DATE} days={effectiveDays} scheduledWorkouts={snapshot.scheduled} safetyBlocks={safetyBlocks} blockDate={blockDate} scheduleCustom={async (d,w)=>{if(d<=DEMO_DATE||!snapshot.days.some(day=>day.date===d)||snapshot.workouts.some(actual=>actual.date===d)||snapshot.scheduled.some(existing=>existing.date===d)||blocked.current.has(d))throw new Error('Date no longer eligible');await save('scheduled',{id:crypto.randomUUID(),templateId:w.id,date:d,name:w.name,exercises:[...w.exercises]});}} logs={snapshot.workouts} saveWorkout={log=>save('workouts',log)} removeWorkout={id=>remove('workouts',id)} onDateChange={canDate} initialView={featureView} customWorkouts={snapshot.custom} saveCustomWorkouts={async routines=>{for(const routine of routines)if(JSON.stringify(snapshot.custom.find(r=>r.id===routine.id))!==JSON.stringify(routine))await save('custom',routine);}}/>}
    {snapshot&&route==='Nutrition'&&<Nutrition readOnly={repo.readOnly} date={date} meals={snapshot.meals} plannedMeal={current?.meal??null} saveMeal={log=>save('meals',log)} removeMeal={id=>remove('meals',id)}/>}
    {snapshot&&route==='Progress'&&<Progress snapshot={snapshot}/>}
@@ -160,13 +160,21 @@ function Journal({account,repo,signOut,sessionError}:{account:Account;repo:Repos
   <BottomNavigation items={destinations} current={route} onSelect={go}/>
  </div>;
 }
-function Home({date,current,snapshot,go,blocked}:{blocked:boolean;date:string;current?:Snapshot['days'][number];snapshot:Snapshot;go:(r:Route,v?:'atelier'|'week'|'detail')=>void}){
+function Home({name,date,current,snapshot,go,blocked}:{name:string;blocked:boolean;date:string;current?:Snapshot['days'][number];snapshot:Snapshot;go:(r:Route,v?:'atelier'|'week'|'detail')=>void}){
  const meals=snapshot.meals.filter(r=>r.date===date), work=snapshot.workouts.find(r=>r.date===date);
  const steps=snapshot.steps.find(r=>r.date===date), energy=total(meals.map(m=>m.calories)), protein=total(meals.map(m=>m.protein));
  return <>
-  <section className="el-hero" aria-labelledby="home-title"><h1 id="home-title">Room for a good day.</h1><p>Movement and nourishment, at your pace.</p><EditorialPhoto/>
-    <button className="el-primary" onClick={()=>go('Fitness','detail')}>{blocked||work?.outcome==='stopped'?'View workout safety status':current?.workout?(date===DEMO_DATE?'View today’s workout':'View selected day’s workout'):'See fitness options'}</button></section>
-  <section className="el-section" aria-labelledby="numbers"><h2 id="numbers">{date===DEMO_DATE?'Today in numbers':'Selected day in numbers'}</h2><dl className="el-metrics">
+  <section className="el-home" aria-labelledby="home-title">
+   <h1 id="home-title">{name.trim()?`Hello, ${name.trim()}.`:'Hello.'}</h1>
+   <section className="el-home-workout" aria-labelledby="home-workout-title">
+    <div className="el-home-workout-copy">
+     <h2 id="home-workout-title">{blocked||work?.outcome==='stopped'?'Workout stopped':current?.workout??work?.name??(current?'Rest and recovery':'No workout planned')}</h2>
+     <button className="el-primary" onClick={()=>go('Fitness','detail')}>{blocked||work?.outcome==='stopped'?'View workout safety status':current?.workout?(date===DEMO_DATE?'View today’s workout':'View selected day’s workout'):'See fitness options'}</button>
+    </div>
+    <EditorialPhoto compact/>
+   </section>
+  </section>
+  <section className="el-section el-home-metrics" aria-labelledby="numbers"><h2 id="numbers">Day summary</h2><dl className="el-metrics">
    <div><dt>Steps</dt><dd><span className="el-metric-value">{steps?.steps.toLocaleString()??'—'}</span><span className="el-metric-meta">{steps?'Manual entry':'Not logged'}</span></dd></div>
    <div><dt>Calories eaten</dt><dd><span className="el-metric-value">{energy.value??'—'}</span><span className="el-metric-meta">{energy.known?energy.known+' of '+energy.all+' logs':'Not logged'}</span></dd></div>
    <div><dt>Protein</dt><dd><span className="el-metric-value">{protein.value===null?'—':protein.value+' g'}</span><span className="el-metric-meta">{protein.known?protein.known+' of '+protein.all+' logs':'Not logged'}</span></dd></div>

@@ -252,7 +252,7 @@ test('mobile date is keyboard-reachable; aligned metrics and demo records retain
   await expect(date).toBeFocused();
   await date.fill('2026-12-09');
   await expect(date).toHaveValue('2026-12-09');
-  await expect(page.getByRole('heading',{name:'Selected day in numbers',exact:true})).toBeVisible();
+  await expect(page.getByRole('heading',{name:'Day summary',exact:true})).toBeVisible();
   await tab(page,'Nutrition');
   await expect(button(page,'Back to demo day')).toHaveCount(0);
   await expect(date).toHaveValue('2026-12-09');
@@ -439,4 +439,72 @@ test('safety stop from another selected date blocks and records the original wor
   const workouts=await page.evaluate(()=>JSON.parse(localStorage.getItem('eluniva:synthetic:data:v1:rowan')??'{}').workouts);
   expect(workouts).toHaveLength(1);
   expect(workouts[0]).toMatchObject({date:'2026-12-07',outcome:'stopped'});
+});
+
+test('R12 keeps checklist, tasks and recurring habits out of the current app',async({page})=>{
+  await page.goto('/');
+  await enter(page,'Rowan');
+  const nav=page.getByRole('navigation',{name:'Main navigation'});
+  await expect(nav.getByRole('button')).toHaveText(['Home','Fitness','Nutrition','Progress','More']);
+  const outsideScope=/\b(?:daily checklist|task management|recurring habits|add task|new task|add habit|new habit|repeat every|habit reminders)\b/i;
+  for(const route of ['Home','Fitness','Nutrition','Progress','More']){
+    await tab(page,route);
+    await expect(page.getByRole('main').getByText(outsideScope)).toHaveCount(0);
+    await expect(page.getByRole('main').getByRole('button',{name:outsideScope})).toHaveCount(0);
+  }
+  await tab(page,'Home');
+  await expect(button(page,'View today’s workout')).toBeVisible();
+  await expect(page.locator('.el-metrics')).toBeVisible();
+});
+
+test('R03 Training Week opens scheduled, rest and no-plan dates directly',async({page})=>{
+  await page.goto('/');
+  await enter(page,'Rowan');
+  await tab(page,'Fitness');
+  await button(page,'Training calendar').click();
+  const strip=page.getByRole('group',{name:'Choose a training day'});
+  const date=page.getByLabel('Journal date',{exact:true});
+  await expect(strip.getByRole('button')).toHaveCount(7);
+  await expect(page.getByRole('heading',{name:'Upcoming',exact:true})).toBeVisible();
+  await button(page,'Next week').click();
+  await expect(date).toHaveValue('2026-12-07');
+  await expect(strip.getByRole('button',{name:/no plan/i})).toHaveCount(7);
+  await button(page,'Previous week').click();
+  await strip.getByRole('button',{name:/Mon.*7.*Dec.*Planned/i}).click();
+  await expect(page.getByRole('heading',{name:'Lower body strength',exact:true})).toBeVisible();
+  await button(page,'Back to week').click();
+  await strip.getByRole('button',{name:/Tue.*8.*Dec.*Rest/i}).click();
+  await expect(date).toHaveValue('2026-12-08');
+  await expect(page.getByRole('heading',{name:'Rest and recovery.',exact:true})).toBeVisible();
+  await button(page,'Back to week').click();
+  await page.getByLabel('Open calendar picker',{exact:true}).click();
+  await page.getByLabel('Choose a calendar date',{exact:true}).fill('2027-01-04');
+  await expect(date).toHaveValue('2027-01-04');
+  await expect(page.getByRole('heading',{name:'No workout planned.',exact:true})).toBeVisible();
+  const data=await page.evaluate(()=>JSON.parse(localStorage.getItem('eluniva:synthetic:data:v1:rowan')??'{}'));
+  expect(data.workouts??[]).toHaveLength(0);
+});
+
+test('diary leads and planned choices never count as actual food',async({page})=>{
+  await page.setViewportSize({width:320,height:800});
+  await page.goto('/');
+  await enter(page,'Rowan');
+  await tab(page,'Nutrition');
+  const diary=page.getByRole('region',{name:'Meal journal for the selected day'});
+  await expect(diary.getByText('No meals logged for this day.')).toBeVisible();
+  await page.getByText('Planned meals',{exact:true}).click();
+  await button(page,'Chana, rice and cucumber').click();
+  await expect(diary.getByText('No meals logged for this day.')).toBeVisible();
+  expect(await diary.getByRole('article').count()).toBe(0);
+  await diary.getByRole('button',{name:'Add food',exact:true}).click();
+  const name=page.getByLabel('Meal name',{exact:true});
+  await expect(name).toBeFocused();
+  await expect(name).toHaveValue('');
+  await name.fill('Synthetic diary-only meal');
+  await button(page,'Log meal').click();
+  await expect(diary.getByText('Synthetic diary-only meal',{exact:true})).toBeVisible();
+  await page.reload();
+  await tab(page,'Nutrition');
+  await expect(diary.getByText('Synthetic diary-only meal',{exact:true})).toBeVisible();
+  await expect(diary.getByText('Chana, rice and cucumber',{exact:true})).toHaveCount(0);
 });

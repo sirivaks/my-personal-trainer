@@ -66,3 +66,19 @@
 .fit-exercise-chevron {margin-top:.12em}
 .fit-exercise-list details[open] .fit-exercise-chevron {transform:rotate(180deg)}
 .fit-training-actions {bottom:var(--el-nav-height,64px)}
+.fit-week h1{font-size:clamp(1.75rem,6.8vw,2.4rem)}
+.fit-week-controls{display:flex;align-items:center;flex-wrap:wrap;gap:4px 6px;margin-top:10px}
+.fit-week-controls .fit-small,.fit-week-picker summary{min-height:44px;min-width:44px;padding:0 4px}
+.fit-week .fit-week-controls .fit-week-context{flex:1 0 9rem;min-width:0;text-align:center;margin:0;padding-inline:3px;font-weight:650;overflow-wrap:anywhere}
+.fit-week-picker{position:relative}
+.fit-week-picker summary{display:grid;place-items:center;border:1px solid var(--fit-hair);border-radius:4px;cursor:pointer;list-style:none}
+.fit-week-picker summary::marker{content:""}
+.fit-week-picker summary::-webkit-details-marker{display:none}
+.fit-week-picker-panel{display:grid;gap:8px;padding:10px;border:1px solid var(--fit-hair);border-radius:5px;background:#fffcf7;width:max-content;max-width:100%}
+.fit-week-picker[open]{flex-basis:100%}
+.fit-week-picker[open] summary{width:44px}
+.fit-week-picker-panel .fit-small,.fit-list .fit-week-open{font-size:.875em}
+.fit-list .fit-week-open{padding:4px 9px;background:transparent;color:var(--fit-clay);border:1px solid var(--fit-hair);border-radius:4px}
+@media(max-width:380px){.fit-weekdates{gap:0}.fit-week-controls{gap:4px}.fit-week .fit-week-controls .fit-week-context{flex-basis:7rem}}
+.fit-weekdates button:focus-visible{outline-offset:-2px}
+@media(max-width:360px){.fit-weekdates{margin-inline:-14px;padding-inline:0}}
