@@ -1,3 +1,4 @@
+import { parseWorkoutActual } from '../../domain/workoutActuals'
 import type { WorkoutLog } from '../../domain/models'
 import { lowerBodyCooldown, walkCooldown, mobilityCooldown, type CooldownStep } from './cooldown'
 
@@ -51,11 +52,7 @@ export function validDay(s:string) {
 export function monday(date:string) {
   return addDays(date, -((new Date(date+'T12:00:00Z').getUTCDay()+6)%7))
 }
-export function parseLoad(s:string):number|null|undefined {
-  if(!s.trim()) return null
-  const n=Number(s)
-  return Number.isFinite(n)&&n>=0&&n<=300?n:undefined
-}
+export function parseLoad(s:string):number|null|undefined { return parseWorkoutActual('loadKg',s) }
 export function logStatus(log:WorkoutLog|undefined, scheduled:boolean, covered:boolean, stopPending=false) {
   if(stopPending) return 'Stopped'
   if(log) return ({completed:'Completed', modified:'Modified', skipped:'Skipped', stopped:'Stopped',recovery_chosen:'Recovery chosen'} as const)[log.outcome]

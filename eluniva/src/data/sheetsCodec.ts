@@ -1,3 +1,4 @@
+import { WORKOUT_ACTUAL_MAX } from '../domain/workoutActuals';
 import { normalizeNutrientDetails, NUTRIENT_LIMITS } from '../domain/nutrition';
 import { MEAL_SLOTS, type MealSlot, type Snapshot } from '../domain/models';
 
@@ -62,7 +63,7 @@ const outcome = (v: unknown): Snapshot['workouts'][number]['outcome'] => {
 const mealSlot = (v: unknown): MealSlot => MEAL_SLOTS.find(slot => slot === v) ?? invalid();
 const exercise = (v: unknown) => {
   if (!isRecord(v)) return invalid();
-  return { name: text(v.name), sets: maybeAmount(v.sets,50,true), reps: maybeAmount(v.reps,1000,true), loadKg: maybeAmount(v.loadKg,500) };
+  return { name: text(v.name), sets: maybeAmount(v.sets,WORKOUT_ACTUAL_MAX.sets,true), reps: maybeAmount(v.reps,WORKOUT_ACTUAL_MAX.reps,true), loadKg: maybeAmount(v.loadKg,WORKOUT_ACTUAL_MAX.loadKg) };
 };
 export function cleanSheetsRow<K extends SheetsKind>(kind: K, raw: unknown): RowsByKind[K] {
   if (!isRecord(raw)) return invalid();
@@ -75,7 +76,7 @@ export function cleanSheetsRow<K extends SheetsKind>(kind: K, raw: unknown): Row
       break;
     }
     case 'days': row = { date:sheetsDate(raw.date), workout:maybeText(raw.workout), meal:maybeText(raw.meal) }; break;
-    case 'workouts': row = { id, date:sheetsDate(raw.date), name:text(raw.name), outcome:outcome(raw.outcome), loadKg:maybeAmount(raw.loadKg,500), exercises:list(raw.exercises ?? [], exercise) }; break;
+    case 'workouts': row = { id, date:sheetsDate(raw.date), name:text(raw.name), outcome:outcome(raw.outcome), loadKg:maybeAmount(raw.loadKg,WORKOUT_ACTUAL_MAX.loadKg), exercises:list(raw.exercises ?? [], exercise) }; break;
     case 'meals': {
       const values = { calories:maybeAmount(raw.calories,NUTRIENT_LIMITS.calories), protein:maybeAmount(raw.protein,NUTRIENT_LIMITS.protein), carbs:maybeAmount(raw.carbs,NUTRIENT_LIMITS.carbs), fat:maybeAmount(raw.fat,NUTRIENT_LIMITS.fat), fibre:maybeAmount(raw.fibre,NUTRIENT_LIMITS.fibre) };
       const nutrients = normalizeNutrientDetails(raw.nutrientDetails, values);

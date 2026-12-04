@@ -118,3 +118,41 @@ test('the synthetic workout overview and active cooldown show ordered optional s
   await expect(button(page,'Safety stop')).toBeVisible()
   expect(await records(page)).toHaveLength(0)
 })
+
+test('workout bounds prevent invalid saves and safety stop retains prior valid entries', async ({page}) => {
+  await page.goto('/');
+  await page.getByRole('button',{name:'Enter as Rowan',exact:true}).click();
+  await page.getByRole('button',{name:'View today’s workout',exact:true}).click();
+  await page.getByRole('button',{name:'Begin workout',exact:true}).click();
+  await page.getByRole('button',{name:'Start main workout',exact:true}).click();
+  await page.getByText('Record exercise details',{exact:true}).click();
+  const sets=page.getByLabel('Actual sets',{exact:true});
+  const reps=page.getByLabel('Actual reps',{exact:true});
+  const load=page.getByLabel('Actual load (kg)',{exact:true});
+  const sessionLoad=page.getByLabel('Optional session load (kg)',{exact:true});
+  await expect(sets).toHaveAttribute('max','50');
+  await expect(reps).toHaveAttribute('max','1000');
+  await expect(load).toHaveAttribute('max','500');
+  await sets.fill('50');
+  await reps.fill('1000');
+  await load.fill('0');
+  await sessionLoad.fill('500');
+  await sets.fill('51');
+  await sessionLoad.fill('500.1');
+  await page.getByRole('button',{name:'Finish workout',exact:true}).click();
+  await expect(page.getByRole('alert')).toContainText('0 to 500 kg');
+  await sessionLoad.fill('500');
+  await page.getByRole('button',{name:'Finish workout',exact:true}).click();
+  await expect(page.getByRole('alert')).toContainText('0 to 50 sets');
+  await sessionLoad.fill('500.1');
+  const recovered=await reopen(page);
+  await button(recovered,'Open saved workout').click();
+  // A stop from the paused recovery screen must not require repairing the
+  // draft, and must retain the valid values from before the rejected edits.
+  await button(recovered,'Safety stop').click();
+  await expect(recovered.getByText('Stop recorded.',{exact:true})).toBeVisible();
+  await expect(recovered.getByText('Any invalid edits were not saved. Earlier valid entries were kept.',{exact:true})).toBeVisible();
+  const rows=await records(recovered);
+  expect(rows).toHaveLength(1);
+  expect(rows[0]).toMatchObject({outcome:'stopped',loadKg:500,exercises:[{sets:50,reps:1000,loadKg:0}]});
+});

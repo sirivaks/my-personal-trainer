@@ -48,26 +48,23 @@ function parseExport(raw: string): { exportedAt: string; snapshot: SheetsSnapsho
   return { exportedAt, snapshot };
 }
 
-function canonicalSnapshot(snapshot: SheetsSnapshot) {
-  return JSON.stringify({
+function normalizeOrder(snapshot: SheetsSnapshot): SheetsSnapshot {
+  return {
     ...snapshot,
     ...Object.fromEntries(kinds.map(kind => [kind, [...snapshot[kind]].sort((a, b) => {
       const key = (row: typeof a) => 'id' in row ? row.id : row.date;
       return key(a).localeCompare(key(b));
     })])),
-  });
+  };
 }
 
-/**
- * Verify a known synthetic export by replaying active records through the existing Sheets
- * codec in a detached, in-memory journal. No handle exists to any browser or Google store.
- * This deliberately does not import or merge the snapshot into any account.
- */
-export function rehearseSyntheticSnapshot(raw: string) {
-  let parsed: ReturnType<typeof parseExport>;
-  try { parsed = parseExport(raw); } catch { return reject(); }
-  const { exportedAt, snapshot } = parsed;
+const canonicalSnapshot = (snapshot: SheetsSnapshot) => JSON.stringify(normalizeOrder(snapshot));
+
+function replayIntoEmptyTarget({ exportedAt, snapshot }: ReturnType<typeof parseExport>) {
   const rows: (string | number)[][] = [[...SHEETS_HEADER]];
+  const initial = decodeSheets(rows, REHEARSAL_SUBJECT);
+  if (initial.events.size !== 0 || initial.entries.size !== 0 || initial.snapshot.programme ||
+      kinds.some(kind => initial.snapshot[kind].length !== 0)) return reject();
   const emit = (kind: SheetsKind, id: string, row: unknown) => {
     const payload = JSON.stringify(row);
     if (payload.length > 20_000) return reject();
@@ -92,15 +89,37 @@ export function rehearseSyntheticSnapshot(raw: string) {
   for (const kind of ['meals', 'steps', 'custom', 'scheduled'] as const) {
     for (const row of snapshot[kind]) emit(kind, row.id, row);
   }
+  const restored = decodeSheets(rows, REHEARSAL_SUBJECT).snapshot;
+  if (canonicalSnapshot(snapshot) !== canonicalSnapshot(restored)) return reject();
+  return restored;
+}
+
+/**
+ * Starts from a fresh header-only target, re-exports its readback, then restores that
+ * re-export into a second independent header-only target. No destination or writer is
+ * accepted; the only state is inside this call. No result is returned on failure.
+ */
+export function verifySyntheticArchiveRoundTrip(raw: string) {
   try {
-    const restored = decodeSheets(rows, REHEARSAL_SUBJECT).snapshot;
-    if (canonicalSnapshot(snapshot) !== canonicalSnapshot(restored)) return reject();
-    return {
-      schemaVersion: 1 as const,
-      exportedAt,
-      counts: Object.fromEntries(kinds.map(kind => [kind, restored[kind].length])),
-      activatedProgramme: !!restored.programme,
-      recovered: restored,
-    };
+    const source = parseExport(raw);
+    const restored = replayIntoEmptyTarget(source);
+    const archive = JSON.stringify({ schemaVersion: 1, exportedAt: source.exportedAt, records: normalizeOrder(restored) });
+    const reloaded = parseExport(archive);
+    if (reloaded.exportedAt !== source.exportedAt) return reject();
+    const readback = replayIntoEmptyTarget(reloaded);
+    if (canonicalSnapshot(readback) !== canonicalSnapshot(source.snapshot)) return reject();
+    return { archive, exportedAt: source.exportedAt, canonicalMatch: true as const, recovered: restored };
   } catch { return reject(); }
+}
+
+/** Verify a known synthetic export without touching any worksheet or account. */
+export function rehearseSyntheticSnapshot(raw: string) {
+  const { recovered, exportedAt } = verifySyntheticArchiveRoundTrip(raw);
+  return {
+    schemaVersion: 1 as const,
+    exportedAt,
+    counts: Object.fromEntries(kinds.map(kind => [kind, recovered[kind].length])),
+    activatedProgramme: !!recovered.programme,
+    recovered,
+  };
 }

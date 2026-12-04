@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { nutrientFields, parseNutrient } from './validation';
 import { formatNutrientSubtotal, NUTRIENT_LIMITS, parseNutrientSource, summarizeNutrient, validNutrientAmount } from '../../domain/nutrition';
@@ -77,6 +77,16 @@ export function Nutrition({
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
   const [invalid, setInvalid] = useState<'meal' | NutrientField | null>(null);
+  const [validationFocus, setValidationFocus] = useState<{ fieldId: string } | null>(null);
+  // Focus after React opens the disclosure, but before the error is painted.
+  // A deferred animation-frame callback can steal focus from a correction already underway.
+  useLayoutEffect(() => {
+    if (!validationFocus) return;
+    const field = document.getElementById(validationFocus.fieldId);
+    const disclosure = field?.closest('details');
+    if (disclosure) disclosure.open = true;
+    field?.focus();
+  }, [validationFocus]);
   const [status, setStatus] = useState('');
   const form = draft?.date === date || draft?.mode === 'edit' ? draft : null;
   const [entryContext, setEntrySlot] = useState<{ slot: MealSlot; date: string } | null>(null);
@@ -112,6 +122,7 @@ export function Nutrition({
   function resetFeedback() {
     setError('');
     setInvalid(null);
+    setValidationFocus(null);
     setStatus('');
   }
 
@@ -162,11 +173,7 @@ export function Nutrition({
         setForceOptional(true);
         setInvalid(key);
         setError(title + ': ' + message);
-        requestAnimationFrame(() => {
-          const field = document.getElementById(id + key + suffix);
-          if (suffix) field?.closest('details')?.setAttribute('open', '');
-          field?.focus();
-        });
+        setValidationFocus({ fieldId: id + key + suffix });
       };
       const parse = (raw: string, suffix: string) => {
         const parsed = parseNutrient(raw);
@@ -215,7 +222,7 @@ export function Nutrition({
     }
     if (needsPortionConfirmation && !portionConfirmed) {
       setError('Confirm the nutrition values for this portion, or clear the values you don’t know.');
-      requestAnimationFrame(() => document.getElementById(id + 'confirm-portion')?.focus());
+      setValidationFocus({ fieldId: id + 'confirm-portion' });
       return;
     }
     const fields = { date: visible.date, mealSlot: visible.mealSlot, name, portion: visible.portion.trim() || null,

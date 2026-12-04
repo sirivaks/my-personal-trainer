@@ -66,3 +66,56 @@ test('R10 keeps manual estimates, range-only values, zero and unknown distinct a
   await expect(page.getByText('Meal updated.', { exact: true })).toBeVisible()
   await expect(totals).toContainText(/Fibre: ~3 g.*2 of 4 entries.*1 range-only/)
 })
+
+test('R10 range validation cannot steal focus from an immediate correction', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 700 })
+  await page.goto('/')
+  await enter(page, 'Rowan')
+  await tab(page, 'Nutrition')
+  await button(page, 'Add food to lunch').click()
+  await button(page, 'Enter food manually').click()
+  await page.getByLabel('Meal name', { exact: true }).fill('Synthetic rapid range correction')
+  await page.getByText('Optional nutrition values', { exact: true }).click()
+  await page.getByText('Fibre range or source', { exact: true }).click()
+  await page.getByLabel('Fibre value type', { exact: true }).selectOption('range')
+  const lower = page.getByLabel('Fibre lower end (g)', { exact: true })
+  const upper = page.getByLabel('Fibre upper end (g)', { exact: true })
+  await lower.fill('4')
+  await upper.fill('2')
+  await page.getByLabel('Fibre source', { exact: true }).fill('Fictional rapid correction')
+  const { focusedAfterValidation, focusedAfterCorrection } = await lower.evaluate((input: HTMLInputElement) => {
+    // Model a delayed animation frame without relying on the CI runner's frame timing.
+    const deferredFrames: FrameRequestCallback[] = []
+    const raf = window.requestAnimationFrame
+    window.requestAnimationFrame = callback => { deferredFrames.push(callback); return deferredFrames.length }
+    try {
+      input.form!.requestSubmit()
+    } finally {
+      window.requestAnimationFrame = raf
+    }
+    // Flush through the DOM alert in the test so React has committed before moving focus.
+    return new Promise<{ focusedAfterValidation: string; focusedAfterCorrection: string }>(resolve => {
+      const inspect = () => {
+        const focusedAfterValidation = (document.activeElement as HTMLElement).id
+        input.focus()
+        for (const callback of deferredFrames) callback(performance.now())
+        resolve({ focusedAfterValidation, focusedAfterCorrection: (document.activeElement as HTMLElement).id })
+      }
+      if (input.form!.querySelector('[role=alert]')) return inspect()
+      const observer = new MutationObserver(() => {
+        if (input.form!.querySelector('[role=alert]')) {
+          observer.disconnect()
+          inspect()
+        }
+      })
+      observer.observe(input.form!, { subtree: true, childList: true, attributes: true })
+    })
+  })
+  expect(focusedAfterValidation).toBe(await upper.getAttribute('id'))
+  expect(focusedAfterCorrection).toBe(await lower.getAttribute('id'))
+  await lower.fill('2')
+  await upper.fill('4')
+  await button(page, 'Log meal').click()
+  await expect(page.getByText('Meal logged.', { exact: true })).toBeVisible()
+  await expect(page.getByText(/Fibre: 2–4 g \(range\)/)).toBeVisible()
+})

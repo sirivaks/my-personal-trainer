@@ -13,7 +13,8 @@ describe('Fitness selection, log semantics and guards', () => {
     expect(parseLoad('')).toBeNull()
     expect(parseLoad('0')).toBe(0)
     expect(parseLoad('12.5')).toBe(12.5)
-    expect(parseLoad('301')).toBeUndefined()
+    expect(parseLoad('500')).toBe(500)
+    expect(parseLoad('500.1')).toBeUndefined()
     expect(parseLoad('-1')).toBeUndefined()
   })
   it('degrades gracefully when an exercise is not in the vetted guide catalogue', () => {

@@ -1,8 +1,9 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { demoDays, empty } from '../domain/models';
 import { syntheticActivation, withProgrammeDays } from '../domain/programmes';
-import type { SheetsSnapshot } from './sheetsCodec';
-import { rehearseSyntheticSnapshot } from './syntheticRecovery';
+import { SHEETS_VERSION, type SheetsSnapshot } from './sheetsCodec';
+import { makeGoogleSheetsStore, sheetsFixtureRows, type SheetsContext } from './googleSheets';
+import { rehearseSyntheticSnapshot, verifySyntheticArchiveRoundTrip } from './syntheticRecovery';
 
 const stamp = '2026-12-04T01:02:03.000Z';
 const fixture: SheetsSnapshot = {
@@ -61,5 +62,50 @@ describe('isolated synthetic recovery rehearsal', () => {
       envelope(empty).replace('"schemaVersion":1','"schemaVersion":2'), ' '.repeat(2_000_001)]) {
       expect(() => rehearseSyntheticSnapshot(raw)).toThrow(/No records were changed/);
     }
+  });
+});
+
+describe('canonical re-export into a second fresh synthetic target', () => {
+  it('recovers an actual adapter export, never posts, and does not revive a tombstone', async () => {
+    const subject = 'synthetic-original-owner';
+    const source = sheetsFixtureRows(subject);
+    const originalMeal = { ...fixture.meals[0], id: 'meal-to-delete' };
+    source.push(
+      [SHEETS_VERSION, 'op-save', subject, 'meals', originalMeal.id, 0, 'save', stamp, JSON.stringify(originalMeal)],
+      [SHEETS_VERSION, 'op-delete', subject, 'meals', originalMeal.id, 1, 'delete', stamp, ''],
+      [SHEETS_VERSION, 'op-keep', subject, 'meals', fixture.meals[0].id, 0, 'save', stamp, JSON.stringify(fixture.meals[0])],
+    );
+    const before = structuredClone(source);
+    const context: SheetsContext = {
+      subject, accessToken: 'fictional-fixture-token', sheetId: 'fictional-export-source',
+      expiresAt: Date.now() + 60_000, signal: new AbortController().signal,
+    };
+    const fetch = vi.fn<typeof globalThis.fetch>(async () => new Response(JSON.stringify({ values: source })));
+    const store = makeGoogleSheetsStore({getContext: () => context, fetch});
+    const exportJson = JSON.stringify(await store.exportSnapshot(subject));
+    const verified = verifySyntheticArchiveRoundTrip(exportJson);
+    expect(verified.canonicalMatch).toBe(true);
+    expect(verified.recovered.meals).toEqual(fixture.meals);
+    expect(verified.archive).not.toContain(originalMeal.id);
+    expect(verified.archive).not.toContain(context.sheetId);
+    expect(verified.archive).not.toContain(context.accessToken);
+    expect(verified.archive).not.toContain(subject);
+    expect(verifySyntheticArchiveRoundTrip(verified.archive).archive).toBe(verified.archive);
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(fetch.mock.calls[0][1]?.method).toBe('GET');
+    expect(source).toEqual(before);
+  });
+
+  it('re-exports equivalent stable records in one canonical order and keeps each attempt isolated', () => {
+    const original = envelope(fixture);
+    const result = verifySyntheticArchiveRoundTrip(original);
+    expect(result.canonicalMatch).toBe(true);
+    const reordered = envelope({ ...fixture, days: [...fixture.days].reverse(), workouts: [...fixture.workouts].reverse() });
+    expect(verifySyntheticArchiveRoundTrip(reordered).archive).toBe(result.archive);
+    const conflicting = envelope({ ...fixture, meals: [fixture.meals[0], fixture.meals[0]] });
+    expect(() => verifySyntheticArchiveRoundTrip(conflicting)).toThrow(/No records were changed/);
+    result.recovered.meals[0].name = 'Mutation to detached result';
+    expect(verifySyntheticArchiveRoundTrip(original).archive).toBe(result.archive);
+    expect(verifySyntheticArchiveRoundTrip(envelope(empty)).recovered).toEqual(empty);
   });
 });
