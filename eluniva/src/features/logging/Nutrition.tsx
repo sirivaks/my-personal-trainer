@@ -254,7 +254,7 @@ export function Nutrition({
               </dd></div>;
             })}
           </dl>
-          {!readOnly && (deleteId === meal.id ? <div className="diary-delete-confirm">
+          {!readOnly && !meal.id.startsWith('legacy-') && (deleteId === meal.id ? <div className="diary-delete-confirm">
             <p>Remove this entry from your diary?</p>
             <div className="diary-entry-actions">
               <button className="secondary" type="button" disabled={pending} onClick={() => {

@@ -4,17 +4,26 @@ import {authorizeGoogle,preloadGoogle,safeId,type GrantSession} from './googleAu
 import {pickMacPlanFile} from './macGooglePicker';
 import type {LinkIds,SourceKind} from './macPlanLinkSources';
 import {makePersonalPlanSources,type PersonalPlanRead} from './personalPlanSources';
-import {empty,type Account} from '../domain/models';
+import {makePersonalJournal} from './personalJournal';
+import {makeLegacyPersonalJournal} from './legacyPersonalJournal';
+import type {Collection} from '../domain/ports';
+import {empty,type Snapshot,type Account} from '../domain/models';
 
 type LinkState=Readonly<{kind:'empty'|'linked'|'unavailable';reason?:'approval-required'|'files-unavailable'|'files-changed'|'session-ended';message?:string}>;
 export type PersonalPlanPreview=Readonly<{fitness:string;nutrition:string;startDate:string;workout?:string;meals?:readonly {name:string;portion?:string}[]}>;
 export type PersonalPlanLink={
+ previewAllowed:boolean;
  activationApproved:boolean;
  status(subject:string):LinkState;
  pick(subject:string,kind:SourceKind):Promise<boolean>;
  preview(subject:string,startDate:string):Promise<PersonalPlanPreview>;
  confirm(subject:string):Promise<RepositorySnapshot>;
  cancel(subject:string):void;
+};
+export type PersonalJournalLink={
+ enabled:boolean;
+ choose(subject:string,kind:'current'|'archive'):Promise<RepositorySnapshot|null>;
+ create(subject:string):Promise<RepositorySnapshot>;
 };
 type Versions=Readonly<Record<SourceKind,string>>;
 type Saved=Readonly<{schema:1;ids:LinkIds;startDate:string;versions:Versions}>;
@@ -35,22 +44,25 @@ function decode(raw:string):Saved{
   throw new Error('Saved plan links are unavailable.');
  return {schema:1,startDate:v.startDate,ids:{fitness:v.ids.fitness,nutrition:v.ids.nutrition},versions:{fitness:v.versions.fitness,nutrition:v.versions.nutrition}};
 }
-export function openPersonalPlanRepository(clientId:string,pickerKey:string,ownerEmail:string,activationAllowed:boolean):Repository & {authorizeSheets:()=>Promise<Account>;personalPlanLink:PersonalPlanLink}{
+export function openPersonalPlanRepository(clientId:string,pickerKey:string,ownerEmail:string,activationAllowed:boolean,previewAllowed=activationAllowed):Repository & {authorizeSheets:()=>Promise<Account>;personalPlanLink:PersonalPlanLink}{
  const email=ownerEmail.trim().toLowerCase();
  if(!import.meta.env.DEV||location.origin!=='http://localhost:5173'||!allowedGooglePilotOrigin(location.origin,clientId,true)||
   !isSecureContext||!navigator.locks||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||email.length>254||
   !/^AIza[A-Za-z0-9_-]{20,70}$/.test(pickerKey))throw new Error('Private Mac plan linking is not configured.');
  const activationApproved=activationAllowed===true;
+ const previewApproved=activationApproved||previewAllowed===true;
  const source=makePersonalPlanSources(()=>grant);
+ const journal=makePersonalJournal(()=>grant,undefined,{allowCreate:activationApproved});
+ const legacyJournal=makeLegacyPersonalJournal(()=>grant);
  const listeners=new Set<(account:Account|null)=>void>();
  let controller:AbortController|null=null,grant:GrantSession|null=null,timer:number|undefined,key:string|null=null;
  let selected:Partial<Record<SourceKind,string>>={};
  let busy:GrantSession|null=null;
  let ready:{binding:Saved;plans:PersonalPlanRead;previous:string|null}|null=null;
- const emptyState=():LinkState=>activationApproved?{kind:'empty'}:{kind:'empty',reason:'approval-required'};
+ const emptyState=():LinkState=>previewApproved?{kind:'empty'}:{kind:'empty',reason:'approval-required'};
  let state:LinkState=emptyState();
  function disconnect(){
-  controller?.abort();controller=null;grant=null;key=null;busy=null;ready=null;selected={};state=emptyState();
+  journal.clear();controller?.abort();controller=null;grant=null;key=null;busy=null;ready=null;selected={};state=emptyState();
   if(timer!==undefined)window.clearTimeout(timer);timer=undefined;
   listeners.forEach(callback=>callback(null));
  }
@@ -60,13 +72,83 @@ export function openPersonalPlanRepository(clientId:string,pickerKey:string,owne
   return {g:grant,storageKey:key};
  }
  function access(subject:string){
-  if(!activationApproved)throw new Error('Private plan access is not cleared yet.');
+  if(!previewApproved)throw new Error('Private plan access is not cleared yet.');
   return current(subject);
  }
  function begin(g:GrantSession){if(busy)throw new Error('Wait for the current plan check.');busy=g;}
  function end(g:GrantSession){if(busy===g)busy=null;}
  const snapshot=(p:PersonalPlanRead):RepositorySnapshot=>({...empty,nativeLinkedPlans:{fitness:p.fitness,nutrition:p.nutrition}});
+ const journalKey=(storageKey:string,kind:'current'|'archive')=>storageKey+':journal:'+kind;
+ function journalId(storageKey:string,kind:'current'|'archive'){
+  const id=localStorage.getItem(journalKey(storageKey,kind));
+  if(id!==null&&!safeId(id))throw new Error('Your saved journal connection could not be verified. Choose it again.');
+  return id;
+ }
+ async function readJournal(subject:string):Promise<RepositorySnapshot>{
+  const {g,storageKey}=current(subject);
+  if(!activationApproved)return {...empty,personalJournal:{writable:false,archive:false}};
+  try{
+   const id=journalId(storageKey,'current'),archiveId=journalId(storageKey,'archive');
+   if(id&&id===archiveId)throw new Error('The same workbook cannot be connected twice.');
+   const [modern,old]=await Promise.all([id?journal.read(g,id):null,archiveId?legacyJournal.read(g,archiveId):null]);
+   if(current(subject).g!==g||journalId(storageKey,'current')!==id||journalId(storageKey,'archive')!==archiveId)
+    throw new Error('Your journal connection changed. Sign in again.');
+   const claimedSteps=new Set(modern?.steps.map(item=>item.date));
+   return {...empty,...modern,days:[],meals:[...modern?.meals??[],...old?.meals??[]],
+    steps:[...modern?.steps??[],...(old?.steps??[]).filter(item=>!claimedSteps.has(item.date))],
+    legacyWorkouts:old?.legacyWorkouts,personalJournal:{writable:!!id,archive:!!archiveId}};
+  }catch{
+   if(current(subject).g!==g)throw new Error('Sign in again to recover your private journal.');
+   journal.clear();
+   return {...empty,personalJournal:{writable:false,archive:false,issue:'Your journal couldn’t be verified. Retry or reconnect the private workbook.'}};
+  }
+ }
+ const merge=(plans:RepositorySnapshot,j:RepositorySnapshot):RepositorySnapshot=>({...plans,...j,nativeLinkedPlans:plans.nativeLinkedPlans});
  async function load(subject:string):Promise<RepositorySnapshot>{
+  const {g}=current(subject);
+  const [plans,records]=await Promise.all([loadPlans(subject),readJournal(subject)]);
+  if(current(subject).g!==g)throw new Error('Sign in again to recover your records.');
+  return merge(plans,records);
+ }
+ const requireJournal=(subject:string)=>{
+  if(!activationApproved)throw new Error('Private journal access is not cleared yet.');
+  return current(subject);
+ };
+ async function connectJournal(subject:string,kind:'current'|'archive',create=false){
+  const {g,storageKey}=requireJournal(subject);
+  begin(g);
+  try{
+   const k=journalKey(storageKey,kind),before=journalId(storageKey,kind);
+   if(create&&before)throw new Error('A private journal is already connected. Choose it again instead of creating another.');
+   return await navigator.locks.request(k,{signal:g.controller.signal},async()=>{
+    if(current(subject).g!==g||journalId(storageKey,kind)!==before)throw new Error('The journal connection changed. Try again.');
+    const id=create?await journal.create(g):await pickMacPlanFile('journal',clientId.split('-')[0],pickerKey,g.accessToken,g.controller.signal,'private');
+    if(id===null)return null;
+    if(!safeId(id)||id===journalId(storageKey,kind==='current'?'archive':'current'))throw new Error('Choose a different private journal workbook.');
+    if(kind==='current')await journal.read(g,id);else await legacyJournal.read(g,id);
+    if(current(subject).g!==g||journalId(storageKey,kind)!==before)throw new Error('The journal connection changed. Try again.');
+    try{localStorage.setItem(k,id);}catch{throw new Error('Could not remember this journal. Allow local storage and try again.');}
+    return await load(subject);
+   });
+  }finally{end(g);}
+ }
+ const personalJournalLink:PersonalJournalLink={
+  enabled:activationApproved,
+  choose:(subject,kind)=>connectJournal(subject,kind),
+  async create(subject){
+   const result=await connectJournal(subject,'current',true);
+   if(!result)throw new Error('Your new private journal could not be verified.');
+   return result;
+  },
+ };
+ function writer(subject:string,kind:Collection,id:string){
+  const {g,storageKey}=requireJournal(subject);
+  if(kind==='scheduled'||id.startsWith('legacy-'))throw new Error('This entry is read-only.');
+  const file=journalId(storageKey,'current');
+  if(!file)throw new Error('Connect your private journal first. No changes were saved.');
+  return {g,file,kind};
+ }
+ async function loadPlans(subject:string):Promise<RepositorySnapshot>{
   const {g,storageKey}=current(subject);
   if(!activationApproved){state=emptyState();return {...empty};}
   try{
@@ -84,7 +166,7 @@ export function openPersonalPlanRepository(clientId:string,pickerKey:string,owne
   }
  }
  const personalPlanLink:PersonalPlanLink={
-  activationApproved,
+  activationApproved,previewAllowed:previewApproved,
   status(subject){try{current(subject);return state;}catch{return {kind:'unavailable',reason:'session-ended'};}},
   cancel(subject){current(subject);ready=null;selected={};},
   async pick(subject,kind){
@@ -103,11 +185,11 @@ export function openPersonalPlanRepository(clientId:string,pickerKey:string,owne
     if(!safeId(selected.fitness)||!safeId(selected.nutrition)||selected.fitness===selected.nutrition)
      throw new Error('Choose both private files first.');
     const ids={fitness:selected.fitness,nutrition:selected.nutrition};
-    const previous=localStorage.getItem(storageKey);
+    const previous=activationApproved?localStorage.getItem(storageKey):null;
     const plans=await source.contents(g,ids,startDate);
-    if(current(subject).g!==g||localStorage.getItem(storageKey)!==previous||
+    if(current(subject).g!==g||(activationApproved&&localStorage.getItem(storageKey)!==previous)||
      !goodVersion(plans.versions.fitness)||!goodVersion(plans.versions.nutrition))throw new Error('Plan access changed. Review again.');
-    ready={binding:{schema:1,ids,startDate,versions:plans.versions},plans,previous};
+    if(activationApproved)ready={binding:{schema:1,ids,startDate,versions:plans.versions},plans,previous};
     const day=plans.fitness.days.find(item=>item.weekday==='Monday');
     const menu=plans.nutrition.menus.find(item=>item.id===plans.nutrition.days.Monday.menuId);
     const meals=menu?.recipes.map(recipe=>({name:recipe.name,portion:recipe.ingredients.flatMap(item=>item.quantity!==null&&item.unit?[item.quantity+' '+item.unit+' '+item.id.replace(/[_-]+/g,' ')]:[]).join(', ')}));
@@ -115,6 +197,7 @@ export function openPersonalPlanRepository(clientId:string,pickerKey:string,owne
    }finally{end(g);}
   },
   async confirm(subject){
+   if(!activationApproved)throw new Error('Private plan activation is not cleared yet.');
    const {g,storageKey}=access(subject),candidate=ready;
    if(!candidate)throw new Error('Review both plans before activation.');
    begin(g);
@@ -127,15 +210,15 @@ export function openPersonalPlanRepository(clientId:string,pickerKey:string,owne
       !same(candidate.binding.versions,fresh.versions)||JSON.stringify(candidate.plans)!==JSON.stringify(fresh))
       throw new Error('Linked files changed. Review both plans again.');
      try{localStorage.setItem(storageKey,JSON.stringify(candidate.binding));}catch{throw new Error('This browser could not save your file connections. Allow local storage, then review and try again.');}
-     ready=null;selected={};state={kind:'linked'};return snapshot(fresh);
+     ready=null;selected={};state={kind:'linked'};return merge(snapshot(fresh),await readJournal(subject));
     });
    }finally{end(g);}
   },
  };
  function expire(){if(grant&&Date.now()>=grant.expiresAt)disconnect();}
- function storageChanged(e:StorageEvent){if(key&&e.storageArea===localStorage&&(e.key===key||e.key===null))disconnect();}
+ function storageChanged(e:StorageEvent){if(key&&e.storageArea===localStorage&&(e.key===key||e.key===null||e.key.startsWith(key+':journal:')))disconnect();}
  return {
-  mode:'sheets',readOnly:true,personalPlanLink,
+  mode:'sheets',personalPlanLink,personalJournalLink,
   prepareSheets:()=>preloadGoogle(),
   account:async()=>{expire();return grant?.account??null;},
   async authorizeSheets(){
@@ -159,7 +242,14 @@ export function openPersonalPlanRepository(clientId:string,pickerKey:string,owne
    listeners.add(listener);
    return ()=>{listeners.delete(listener);if(!listeners.size){window.removeEventListener('pageshow',expire);document.removeEventListener('visibilitychange',expire);window.removeEventListener('storage',storageChanged);}};
   },
-  save:async()=>{throw new Error('Private journal storage is not connected. No entry was saved.');},
-  remove:async()=>{throw new Error('Private journal storage is not connected. No entry was deleted.');},
+  async save<K extends Collection>(subject:string,kind:K,row:Snapshot[K][number]){
+   const w=writer(subject,kind,row.id);
+   if(kind==='scheduled')throw new Error('This entry is read-only.');
+   await journal.save(w.g,w.file,w.kind,row as Snapshot[typeof w.kind][number]);
+  },
+  async remove(subject,kind,id){
+   const w=writer(subject,kind,id);
+   await journal.remove(w.g,w.file,w.kind,id);
+  },
  };
 }

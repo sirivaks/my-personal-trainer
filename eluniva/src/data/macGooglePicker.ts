@@ -1,6 +1,6 @@
 import {safeId} from './googleAuth';
 import type {SourceKind} from './macPlanLinkSources';
-const mime={fitness:'application/vnd.google-apps.document',nutrition:'application/vnd.google-apps.spreadsheet'} as const;
+const mime={fitness:'application/vnd.google-apps.document',nutrition:'application/vnd.google-apps.spreadsheet',journal:'application/vnd.google-apps.spreadsheet'} as const;
 
 interface PickerView {setMimeTypes(value:string):PickerView;setMode?(mode:string):PickerView}
 interface PickerBuilder {
@@ -35,7 +35,7 @@ export function loadMacGooglePicker():Promise<PickerApi>{
  }).catch(e=>{work=undefined;throw e;});
  return work;
 }
-export async function pickMacPlanFile(kind:SourceKind,appId:string,key:string,token:string,signal:AbortSignal,mode?:'private'):Promise<string|null>{
+export async function pickMacPlanFile(kind:SourceKind|'journal',appId:string,key:string,token:string,signal:AbortSignal,mode?:'private'):Promise<string|null>{
  const api=await loadMacGooglePicker();
  if(signal.aborted)throw new Error('The Google session ended.');
  return new Promise((resolve,reject)=>{
@@ -55,7 +55,7 @@ export async function pickMacPlanFile(kind:SourceKind,appId:string,key:string,to
    if(mode==='private'&&api.DocsViewMode?.LIST)view.setMode?.(api.DocsViewMode.LIST);
    picker=new api.PickerBuilder().addView(view)
     .setAppId(appId).setDeveloperKey(key).setOAuthToken(token).setOrigin(location.origin)
-    .setTitle(kind==='fitness'?'Choose the Fitness document':'Choose the Nutrition spreadsheet')
+    .setTitle(kind==='fitness'?'Choose the Fitness document':kind==='nutrition'?'Choose the Nutrition spreadsheet':'Choose the journal spreadsheet')
     .setCallback((value)=>{
      const result=value as {action?:unknown;docs?:{id?:unknown;mimeType?:unknown}[]}|null;
      if(result?.action==='cancel')finish(null);

@@ -8,6 +8,6 @@ export default defineConfig({
   VITE_GOOGLE_CLIENT_ID:'111111111111-automationonlyclient.apps.googleusercontent.com',
   VITE_ELUNIVA_PICKER_BROWSER_KEY:'AIzaAutomationOnlyBrowserKey1234',
   VITE_ELUNIVA_OWNER_EMAIL:'owner@example.test',
-  VITE_ELUNIVA_PERSONAL_APPROVAL:'cleared',
+  VITE_ELUNIVA_PERSONAL_APPROVAL:process.env.ELUNIVA_AUTOMATED_LEVEL==='preview'?'preview':'cleared',
  }}
 });

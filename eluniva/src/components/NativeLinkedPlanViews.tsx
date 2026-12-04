@@ -1,3 +1,5 @@
+import {useState} from 'react';
+import type {WorkoutLog} from '../domain/models';
 import {JournalIcon} from './JournalIcon';
 import type {NativeFitnessPlan} from '../data/nativeFitnessSource';
 import type {NativeNutritionPlan,NativeNutritionRecipe,NativeNutrients} from '../data/nutritionWorkbookImport';
@@ -17,7 +19,16 @@ export function linkedNativeMenu(plan:NativeNutritionPlan,date:string){
  const day=plan.days[weekday(date) as keyof NativeNutritionPlan['days']];
  return day ? plan.menus.find(m=>m.id===day.menuId) : undefined;
 }
-export function NativeLinkedFitness({plan,date}:{plan:NativeFitnessPlan;date:string}){
+export function NativeLinkedFitness({plan,date,logs=[],onComplete}:{plan:NativeFitnessPlan;date:string;logs?:WorkoutLog[];onComplete?:(log:WorkoutLog)=>Promise<void>}){
+ const [pending,setPending]=useState(false),[message,setMessage]=useState('');
+ const recorded=logs.some(item=>item.date===date&&(item.outcome==='completed'||item.outcome==='modified'));
+ async function complete(name:string){
+  if(!onComplete||pending||recorded)return;
+  setPending(true);setMessage('');
+  try{await onComplete({id:'private-workout:'+date,date,name,outcome:'completed',loadKg:null});}
+  catch(error){setMessage(error instanceof Error?error.message:'Could not save the workout. Check your journal before retrying.');}
+  finally{setPending(false);}
+ }
  const day=linkedNativeWorkout(plan,date);
  const offset=dayOffset(date,plan.startDate);
  return <section className="el-section" aria-labelledby="native-training-title">
@@ -28,6 +39,8 @@ export function NativeLinkedFitness({plan,date}:{plan:NativeFitnessPlan;date:str
      <summary><strong>{step.name}</strong>{step.optional&&' · Optional'}</summary>
      <p className="el-kicker">{label(step.phase)}</p><p style={{whiteSpace:'pre-line'}}>{step.instruction}</p>
     </details>)}</div>}
+   {day.kind==='session'&&(recorded?<p role="status">Workout recorded</p>:onComplete&&<div className="el-personal-link-actions"><button className="el-primary" type="button" disabled={pending} onClick={()=>void complete(day.label)}>Mark workout complete</button></div>)}
+   {message&&<p role="alert">{message}</p>}
    {day.notes.length>0&&<details className="el-steps-fold"><summary>Session notes</summary>{day.notes.map((note,i)=><p key={i}>{note}</p>)}</details>}
   </>}
   {plan.notes.map((note,i)=><details key={i} className="el-steps-fold"><summary>{note.heading}</summary><p style={{whiteSpace:'pre-line'}}>{note.text}</p></details>)}

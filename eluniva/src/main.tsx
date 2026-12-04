@@ -16,8 +16,8 @@ async function start(){
   const pickerKey=import.meta.env.VITE_ELUNIVA_PICKER_BROWSER_KEY?.trim();
   const ownerEmail=import.meta.env.VITE_ELUNIVA_OWNER_EMAIL?.trim();
   if(!clientId||!pickerKey||!ownerEmail)throw new Error('Connection setup incomplete.');
-  const approval=import.meta.env.VITE_ELUNIVA_PERSONAL_APPROVAL==='cleared';
-  root.render(<App repo={openPersonalPlanRepository(clientId,pickerKey,ownerEmail,approval)}/>);
+  const level=import.meta.env.VITE_ELUNIVA_PERSONAL_APPROVAL;
+  root.render(<App repo={openPersonalPlanRepository(clientId,pickerKey,ownerEmail,level==='cleared',level==='preview')}/>);
  }catch{
   root.render(<main className="el-journal-shell"><section className="el-section"><h1>Eluniva</h1><p role="alert">Connect Eluniva to Google in your Mac configuration, then reopen it. No records have been opened.</p></section></main>);
  }

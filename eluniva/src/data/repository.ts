@@ -1,4 +1,5 @@
-import type {PersonalPlanLink} from './personalPlanRepository';
+import type {LegacyWorkout} from './legacyPersonalJournal';
+import type {PersonalPlanLink,PersonalJournalLink} from './personalPlanRepository';
 import type {NativeLinkedPlans} from './macPlanLinkSources';
 import {openMacPlanLinkRepository,type MacPlanLink} from './macPlanLinkRepository';
 import {openLiveSyntheticPlanRepository} from './liveSyntheticPlanRepository';
@@ -12,7 +13,7 @@ import {demoDays,empty,DEMO_ACCOUNTS,EMPTY_PREVIEW_ACCOUNT,type Account,type Day
 import type {RecordStore, SessionAccess} from '../domain/ports';
 import {datedProgramme,readProgrammeActivation,syntheticActivation,withProgrammeDays,type ProgrammeActivation} from '../domain/programmes';
 type Entity = WorkoutLog | MealLog | StepLog | CustomWorkout;
-export type RepositorySnapshot = Snapshot & {programme?: ProgrammeActivation; importedProgramme?: ImportedProgrammeActivation; nutritionPlan?: MealRotationPlan; nativeLinkedPlans?: NativeLinkedPlans};
+export type RepositorySnapshot = Snapshot & {programme?: ProgrammeActivation; importedProgramme?: ImportedProgrammeActivation; nutritionPlan?: MealRotationPlan; nativeLinkedPlans?: NativeLinkedPlans; legacyWorkouts?:readonly LegacyWorkout[]; personalJournal?:{writable:boolean;archive:boolean;issue?:string}};
 export interface Repository extends RecordStore, SessionAccess {
  read(account:string):Promise<RepositorySnapshot>;
  activateProgramme?:(account:string)=>Promise<RepositorySnapshot>;
@@ -21,6 +22,7 @@ export interface Repository extends RecordStore, SessionAccess {
  planRehearsal?:true;
  macPlanLink?:MacPlanLink;
  personalPlanLink?:PersonalPlanLink;
+ personalJournalLink?:PersonalJournalLink;
  liveSyntheticPlanQa?:true;
  mode:'local'|'supabase'|'sheets';
  readOnly?:boolean;
