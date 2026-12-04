@@ -1,8 +1,31 @@
 # Founder QA: Google consent on Mac and private preview on iPhone
 
-**Current status:** The founder verified the existing Google Cloud and OAuth configuration on 4 December. The live Mac browser consent and Google API test are still pending. Passing the synthetic browser tests or signing in to the private review site does not verify live Google authentication. Use fictional records only.
+**Current status:** On 4 December the founder reported passing live Mac Google sign-in, Restricted test workbook creation, fictional meal save, reconnect readback and Restricted sharing. The exact tested commit was not supplied. Do not repeat Cloud setup or first consent. Those checks do not establish live restoration of both plans, recovery or physical iPhone sign-in. Use fictional records only.
 
-## When you’re on your Mac
+## Update the existing checkout
+
+From the repository root with Node.js 22 or newer:
+
+```sh
+git status --short --branch
+# Continue only if your working tree is clean.
+git switch eluniva/app-foundation
+git pull --ff-only
+git rev-parse --short HEAD
+cd eluniva
+npm ci
+npm run dev -- --host localhost --port 5173 --strictPort
+```
+
+Open [localhost:5173](http://localhost:5173) in Chrome. Keep the existing ignored `.env.local` unchanged. The file controls whether startup opens the Google synthetic QA connection. To try the same fictional journal as the private preview instead, stop Vite and replace only the last command with:
+
+```sh
+VITE_ELUNIVA_BACKEND=local VITE_GOOGLE_CLIENT_ID='' VITE_ELUNIVA_SYNTHETIC_WRITES=false VITE_ELUNIVA_PLAN_REHEARSAL=false npm run dev -- --host localhost --port 5173 --strictPort
+```
+
+Choose **Rowan** and try the calendar and a fictional workout, then log, open, edit and delete a fictional meal. The plan recovery tests use a [separate mocked configuration](synthetic-plan-rehearsal.md); the visual preview and the live Mac synthetic workbook do not automatically load personal plans.
+
+## Existing Mac synthetic QA setup (reference only)
 
 1. **Update the app.** Use Chrome, Git, and Node.js 22 or newer. For a fresh checkout, run these commands in Terminal:
 
@@ -14,7 +37,7 @@
 
    If you already have the checkout, open its `eluniva` directory, go to the existing `eluniva/app-foundation` branch, run `git pull --ff-only`, then `npm ci`. If Git reports changes or divergence, stop rather than resetting your work.
 
-2. **Reuse your existing configuration.** In the app directory, open or create the ignored file `.env.local`. Keep your existing Web OAuth client ID there. For the synthetic write test, make sure these settings are present:
+2. **Reuse your existing configuration.** In the app directory, keep the existing ignored file `.env.local`. Keep your existing Web OAuth client ID there. For the synthetic write test, make sure these settings are present:
 
    ```dotenv
    VITE_ELUNIVA_BACKEND=google-sheets
@@ -34,7 +57,7 @@
 
 4. **Consent and verify the workbook.** Select **Connect Google** and choose the existing authorized test account. The app requests identity and per-file Drive access (`openid` and `drive.file`), not blanket access to your Google Drive. If the account or permissions look wrong, cancel. If **Create private test sheet** appears, select it once. Write mode should open **Eluniva Synthetic Write QA**; read-only mode uses a different workbook. Check that Google Drive shows **General access: Restricted**. Do not link, import or reuse an existing personal workbook.
 
-5. **Check the actual connection.** In write mode, add a fictional meal, edit it, then disconnect and reconnect to confirm the edit persisted. Delete it, reconnect, and verify it stays hidden. You can also activate the existing **Studio Foundations** test routine and verify it reappears in a fresh Chrome profile after reconnecting with the same authorized Google identity, without creating another workbook. In read-only mode, verify the fictional data loads and stays read-only. Use one browser/device for writes; if a save is unconfirmed, reconnect and check before trying again.
+5. **Check the actual connection.** The initial fictional meal save and reconnect already passed. For a new check in write mode, edit a fictional meal, then disconnect and reconnect to confirm the edit persisted. Delete it, reconnect, and verify it stays hidden. You can also activate the existing **Studio Foundations** test routine and verify it reappears in a fresh Chrome profile after reconnecting with the same authorized Google identity, without creating another workbook. In read-only mode, verify the fictional data loads and stays read-only. Use one browser/device for writes; if a save is unconfirmed, reconnect and check before trying again.
 
 6. **Record only the result.** Note whether consent, workbook creation or rediscovery, Restricted sharing, and the fictional persistence test passed. If something fails, share the error name or a redacted screenshot only. Do not share workbook contents, identifiers, credentials or tokens. Disconnect via **More → Disconnect Google Sheets** when done.
 

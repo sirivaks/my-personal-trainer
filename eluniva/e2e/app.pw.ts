@@ -208,6 +208,22 @@ test('mobile navigation stays reachable and leaves the final journal item unobsc
         expect(rect.right).toBeLessThanOrEqual(width+1);
       }
     }
+    const labels = await nav.locator('.el-bottom-nav-label').evaluateAll(nodes => nodes.map(label => {
+      const range = document.createRange();
+      range.selectNodeContents(label);
+      const button = label.closest('button')!.getBoundingClientRect();
+      const text = range.getBoundingClientRect();
+      return {lines:range.getClientRects().length, inside:text.left >= button.left-1 && text.right <= button.right+1, top:button.top};
+    }));
+    expect(labels.every(label=>label.lines===1 && label.inside)).toBe(true);
+    expect(new Set(labels.map(label=>label.top)).size).toBe(scale===200?2:1);
+    await nav.getByRole('button',{name:'Home',exact:true}).focus();
+    for (let i=0; i<routes.length; i++) {
+      await expect(nav.getByRole('button',{name:routes[i],exact:true})).toBeFocused();
+      if(i<routes.length-1) await page.keyboard.press('Tab');
+    }
+    await page.keyboard.press('Enter');
+    await expect(nav.getByRole('button',{name:'More',exact:true})).toHaveAttribute('aria-current','page');
     await nav.getByRole('button',{name:'Home',exact:true}).click();
     const lastAction=page.locator('main .el-agenda').getByRole('listitem').last();
     await expect(lastAction).toBeVisible();

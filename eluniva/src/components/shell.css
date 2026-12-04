@@ -21,10 +21,12 @@
  padding-inline:max(2px,env(safe-area-inset-left,0px)) max(2px,env(safe-area-inset-right,0px));
  padding-block-end:calc(8px + var(--el-safe-bottom,env(safe-area-inset-bottom,0px)));
 }
-.el-bottom-nav .row button{display:grid;place-items:start center;align-content:start;gap:.2rem;min-inline-size:0;min-block-size:44px;overflow-wrap:anywhere;line-height:var(--el-nav-leading,1.25);font-family:var(--el-interface);font-size:var(--el-nav-size,.75rem);font-weight:500}
+/* Keep ordinary five-up navigation; wrap entire targets when enlarged text needs room. */
+.el-bottom-nav .row{flex-wrap:wrap}
+.el-bottom-nav .row button{flex:1 1 min(100%,4.4em);display:grid;place-items:start center;align-content:start;gap:.2rem;min-inline-size:0;min-block-size:44px;overflow-wrap:anywhere;line-height:var(--el-nav-leading,1.25);font-family:var(--el-interface);font-size:var(--el-nav-size,.75rem);font-weight:500}
 .el-bottom-nav-icon{display:grid;place-items:center;pointer-events:none}
 .el-bottom-nav-icon svg{inline-size:23px;block-size:23px}
-.el-bottom-nav-label{max-inline-size:100%;position:relative}
+.el-bottom-nav-label{max-inline-size:100%;position:relative;white-space:nowrap}
 .el-bottom-nav .row button[aria-current="page"]{color:var(--el-clay);text-decoration:none}
 .el-bottom-nav button[aria-current="page"] .el-bottom-nav-label::after{content:"";position:absolute;inset-inline:25%;inset-block-end:-.1em;border-block-end:1px solid currentColor}
 .el-bottom-nav button:focus-visible{outline-offset:-3px}
