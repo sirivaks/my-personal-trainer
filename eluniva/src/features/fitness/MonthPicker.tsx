@@ -12,7 +12,7 @@ const dayName = new Intl.DateTimeFormat('en-GB', {
 })
 
 export const trainingDayMark = (status: string) =>
-  ({ Planned: '•', Rest: '○', Completed: '✓', Modified: '~', Stopped: '!', 'Recovery chosen': '○',
+  ({ Planned: '•', Rest: '○', Recovery: '○', Recreation: '◇', Completed: '✓', Modified: '~', Stopped: '!', 'Recovery chosen': '○',
     Skipped: '–', 'Ended early': '–', 'No plan': '–' } as Record<string, string>)[status] ?? '–'
 
 function moveMonth(day: string, amount: number) {

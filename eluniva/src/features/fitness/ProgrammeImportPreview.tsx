@@ -1,4 +1,6 @@
-import { useId, useState } from 'react'
+import { useId, useRef, useState } from 'react'
+import type { ImportedProgrammeActivation } from '../../data/importedProgrammeLocal'
+import type { ImportedWorkoutTemplate } from '../../domain/programmeImport'
 import { parseProgrammeImport, projectProgrammeImport } from '../../domain/programmeImport'
 import './programme-import-preview.css'
 
@@ -35,13 +37,28 @@ const dateText=(date:string)=>new Intl.DateTimeFormat('en-GB',{
   day:'numeric',month:'short',year:'numeric',timeZone:'UTC',
 }).format(new Date(date+'T12:00:00Z'))
 
-export function ProgrammeImportPreview({defaultStartDate,existingDates}:{
+export function ImportedProgrammeSteps({template}:{template:ImportedWorkoutTemplate}) {
+  return <ol aria-label={template.name+' steps'}>{template.steps.map(step=><li key={step.id}>
+    {phaseLabels[step.phase]}: {step.name} · {step.durationMinutes} min
+    {step.sets!==undefined&&' · '+step.sets+' sets'}{step.reps!==undefined&&' × '+step.reps+' reps'}
+    {step.loadKg!==undefined&&step.loadKg!==null&&' · '+step.loadKg+' kg planned'}{step.restSeconds!==undefined&&' · '+step.restSeconds+' s rest'}
+    {step.technique&&<p>{step.technique}</p>}
+  </li>)}</ol>
+}
+export function ProgrammeImportPreview({defaultStartDate,existingDates,active,activate,onOpenWeek}:{
   defaultStartDate:string
   existingDates:ReadonlySet<string>
+  active?:ImportedProgrammeActivation
+  activate?:(source:string,startDate:string)=>Promise<void>
+  onOpenWeek?:(date:string)=>void
 }) {
   const startId=useId()
   const [startDate,setStartDate]=useState(defaultStartDate)
   const [loaded,setLoaded]=useState(false)
+  const [confirm,setConfirm]=useState(false)
+  const [pending,setPending]=useState(false)
+  const [failure,setFailure]=useState(false)
+  const write=useRef(false)
   let problem=''
   let preview:ReturnType<typeof projectProgrammeImport>|undefined
   let programme:ReturnType<typeof parseProgrammeImport>|undefined
@@ -60,14 +77,25 @@ export function ProgrammeImportPreview({defaultStartDate,existingDates}:{
     }
   }
   const collisions=preview?.filter(day=>existingDates.has(day.date))??[]
+  async function confirmActivation(){
+    if(!activate||active||write.current||!confirm||!preview?.length||collisions.length)return
+    write.current=true;setPending(true);setFailure(false)
+    try{await activate(programmeJson,startDate);setConfirm(false)}
+    catch{setFailure(true)}
+    finally{write.current=false;setPending(false)}
+  }
   return <details className="fit-programme-import">
     <summary>Try a fictional programme</summary>
-    <p>Fictional sample only. This preview does not save, activate or connect a programme to Google Sheets. No personal files are accepted.</p>
-    <button type="button" className="fit-link" aria-expanded={loaded} aria-controls={startId+"-content"} onClick={()=>setLoaded(open=>!open)}>{loaded?'Clear sample programme':'Load sample programme'}</button>
+    <p>Fictional sample only. Activation saves a schedule for this demo account in this browser. Google Sheets is not connected and no personal files are accepted.</p>
+    {active&&<section aria-label="Active fictional programme"><h3>{active.programme.name} · v{active.programme.revision}</h3>
+      <p role="status">Fictional programme active from <time dateTime={active.startDate}>{dateText(active.startDate)}</time>.</p>
+      {onOpenWeek&&<button type="button" className="fit-link" onClick={()=>onOpenWeek(active.startDate)}>Open imported training week</button>}
+    </section>}
+    <button type="button" className="fit-link" aria-expanded={loaded} aria-controls={startId+"-content"} disabled={pending} onClick={()=>{setLoaded(open=>!open);setConfirm(false);setFailure(false)}}>{loaded?'Clear sample programme':'Load sample programme'}</button>
     <div id={startId+"-content"} hidden={!loaded}>
     {programme&&<>
       <label htmlFor={startId}>Preview start date</label>
-      <input id={startId} type="date" min="2000-01-01" max="2099-12-31" value={startDate} onChange={event=>setStartDate(event.currentTarget.value)}
+      <input id={startId} type="date" min="2000-01-01" max="2099-12-31" value={startDate} disabled={pending} onChange={event=>{setStartDate(event.currentTarget.value);setConfirm(false);setFailure(false)}}
         aria-invalid={!!problem} aria-describedby={problem?startId+'-error':undefined}/>
     </>}
     {problem&&<p id={startId+'-error'} role="alert" className="fit-error">{problem}</p>}
@@ -84,16 +112,20 @@ export function ProgrammeImportPreview({defaultStartDate,existingDates}:{
           <ol aria-label={'Week '+(index+1)+' days'}>{week.map(day=><li key={day.occurrenceId}>
             <time dateTime={day.date}>{dateText(day.date)}</time> · {dayLabels[day.kind]}{day.template&&<details>
               <summary>{day.template.name}</summary>
-              <ol aria-label={day.template.name+' steps'}>{day.template.steps.map(step=><li key={step.id}>
-                {phaseLabels[step.phase]}: {step.name} · {step.durationMinutes} min
-                {step.sets!==undefined&&' · '+step.sets+' sets'}{step.reps!==undefined&&' × '+step.reps+' reps'}
-                {step.loadKg!==undefined&&step.loadKg!==null&&' · '+step.loadKg+' kg planned'}{step.restSeconds!==undefined&&' · '+step.restSeconds+' s rest'}
-              </li>)}</ol>
+              <ImportedProgrammeSteps template={day.template}/>
             </details>}
           </li>)}</ol>
         </details>
       })}
     </section>}
+    {activate&&!active&&preview?.length!==undefined&&preview.length>0&&(
+      confirm?<section aria-label="Confirm fictional programme">
+        <p>Save this fictional schedule to this demo account? Existing plans and workout history will not be replaced.</p>
+        <button type="button" className="fit-primary" disabled={pending||collisions.length>0} onClick={()=>void confirmActivation()}>Confirm fictional programme</button>
+        <button type="button" className="fit-link" disabled={pending} onClick={()=>{setConfirm(false);setFailure(false)}}>Cancel fictional activation</button>
+        {failure&&<p role="alert" className="fit-error">Activation could not be verified. Reload and check the active programme before trying again.</p>}
+      </section>:<button type="button" className="fit-link" disabled={collisions.length>0} onClick={()=>setConfirm(true)}>Review activation</button>
+    )}
     </div>
   </details>
 }

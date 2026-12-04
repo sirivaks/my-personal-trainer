@@ -559,6 +559,7 @@ test('R02 reviewed reusable programme resolves versioned workouts and rest acros
   expect(await activation()).toBeNull();
   await button(page,'Activate programme').click();
   await button(page,'Confirm activation').click();
+  await expect(page.locator('main')).toContainText('Studio Foundations · Starts');
   const saved=await activation();
   expect(saved).toMatchObject({programmeId:'studio-foundations',version:1,startDate:'2026-12-14'});
   await expect(page.locator('main')).toContainText('Studio Foundations');
@@ -619,6 +620,7 @@ test('R04 R05 R06 phase navigation and explicit end retain partial actuals witho
       await expect(button(page,/^(Begin|Resume|Finish) workout$/i)).toHaveCount(0);
       await expect(button(page,/shorter session|substitute|adjust session/i)).toHaveCount(0);
     }
+    await expect(page.getByText(mode==='exit'?'Workout ended early. Activity saved.':'Stop recorded.',{exact:true})).toBeVisible();
     const rows=await records(person.toLowerCase());
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({date:'2026-12-07',outcome,exercises:[{sets:2,reps:null,loadKg:0}]});

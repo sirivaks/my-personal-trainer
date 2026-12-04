@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test'
 import smoke from './app-smoke.cjs'
 
-const { enter, tab, button } = smoke
+const { enter, tab, button, signOut } = smoke
 
 test('R10 keeps manual estimates, range-only values, zero and unknown distinct after reload', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 700 })
@@ -120,7 +120,7 @@ test('R10 range validation cannot steal focus from an immediate correction', asy
   await expect(page.getByText(/Fibre: 2–4 g \(range\)/)).toBeVisible()
 })
 
-test('fictional rotation config and dated swaps leave the Nutrition diary intact', async ({ page }) => {
+test('fictional rotation and recipe changes survive reload, isolate accounts and leave the diary intact', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 750 })
   await page.goto('/')
   await enter(page, 'Rowan')
@@ -131,7 +131,8 @@ test('fictional rotation config and dated swaps leave the Nutrition diary intact
   const totals = page.getByRole('heading', { name: 'Nutrition totals' }).locator('..')
   await expect(page.locator('.diary-plan-image img')).toBeVisible()
   await expect(diary).toBeVisible()
-  const before = await page.evaluate(() => JSON.stringify(localStorage))
+  const readDiaryStorage = () => page.evaluate(() => JSON.stringify(Object.fromEntries(Object.entries(localStorage).filter(([key]) => !key.startsWith('eluniva:synthetic:meal-rotation:v1:')))))
+  const before = await readDiaryStorage()
   await page.locator('.diary-plan-summary').click()
   await page.getByText('Try a fictional meal rotation', { exact: true }).click()
   await button(page, 'Load fictional rotation').click()
@@ -152,5 +153,40 @@ test('fictional rotation config and dated swaps leave the Nutrition diary intact
   await button(page, 'Apply fictional rotation').click()
   await expect(menu).toContainText('Monday: Flexible day')
   await expect(page.getByRole('button', { name: /generate|discover recipes|import meal plan/i })).toHaveCount(0)
-  expect(await page.evaluate(() => JSON.stringify(localStorage))).toBe(before)
+  await menu.getByText('Fictional recipe collection', { exact: true }).click()
+  await menu.getByLabel('Recipe name').fill('Synthetic clover bowl')
+  await menu.getByLabel('Recipe method').fill('Mix the fictional ingredients.')
+  await button(menu, 'Save recipe').click()
+  await expect(button(menu, 'Edit recipe Synthetic clover bowl')).toBeVisible()
+  await button(menu, 'Edit recipe Synthetic clover bowl').click()
+  await menu.getByLabel('Recipe name').fill('Synthetic clover plate')
+  await button(menu, 'Save recipe').click()
+  await expect(button(menu, 'Edit recipe Synthetic clover plate')).toBeVisible()
+  await button(menu, 'Remove recipe Fruit and oats').click()
+  await expect(page.getByRole('alert').filter({hasText:'Remove this recipe from menus and dated swaps'})).toBeVisible()
+  await page.getByText('Configure fictional menus', { exact: true }).click()
+  await page.getByLabel('Menu name', { exact: true }).fill('Fictional empty menu')
+  await button(page, 'Save menu').click()
+  await expect(page.getByLabel('Menu to edit').getByRole('option', { name: 'Fictional empty menu' })).toHaveCount(1)
+  await page.addStyleTag({content:'html { font-size: 200% !important; }'})
+  await smoke.reflow(page, 320)
+  expect(await readDiaryStorage()).toBe(before)
+  await page.reload()
+  await tab(page, 'Nutrition')
+  await date.fill('2026-12-14')
+  await page.locator('.diary-plan-summary').click()
+  await page.getByText('Try a fictional meal rotation', { exact: true }).click()
+  await expect(menu).toContainText('Monday: Flexible day')
+  await expect(menu).toContainText('lunch: Fruit and oats')
+  await menu.getByText('Fictional recipe collection', { exact: true }).click()
+  await expect(button(menu, 'Edit recipe Synthetic clover plate')).toBeVisible()
+  await button(menu, 'Remove recipe Synthetic clover plate').click()
+  await expect(button(menu, 'Edit recipe Synthetic clover plate')).toHaveCount(0)
+  await signOut(page, 'Enter as Jules')
+  await enter(page, 'Jules')
+  await tab(page, 'Nutrition')
+  await page.locator('.diary-plan-summary').click()
+  await page.getByText('Try a fictional meal rotation', { exact: true }).click()
+  await expect(button(page, 'Load fictional rotation')).toBeVisible()
+  await expect(menu).toHaveCount(0)
 })

@@ -1,10 +1,12 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type { CustomWorkout, Day, ScheduledWorkout, WorkoutLog } from '../../domain/models'
 import {syntheticActivation,syntheticProgramme,type ProgrammeActivation} from '../../domain/programmes'
 import { addDays, guideFor, logStatus, monday, parseLoad, previousExerciseActual, sessionOutcome, stopBlocks, validDay } from './fitness-domain'
 import { parseWorkoutActual, WORKOUT_ACTUAL_MAX } from '../../domain/workoutActuals'
 import { MonthPicker, trainingDayMark } from './MonthPicker'
-import { ProgrammeImportPreview } from './ProgrammeImportPreview'
+import { ImportedProgrammeSteps, ProgrammeImportPreview } from './ProgrammeImportPreview'
+import { projectProgrammeImport } from '../../domain/programmeImport'
+import type { ImportedProgrammeActivation } from '../../data/importedProgrammeLocal'
 import { readWorkoutDraft, storeWorkoutDraft, type ExerciseDraft, type SessionAnchor, type SessionDraft, type SavedWorkoutDraft } from './workout-draft'
 import { COOLDOWN_SOURCES, type CooldownStep } from './cooldown'
 import './fitness.css'
@@ -31,6 +33,8 @@ type WorkoutProps={
   onTrainingChange?:(active:boolean)=>void
   programme?:ProgrammeActivation
   activateProgramme?:()=>Promise<void>
+  importedProgramme?:ImportedProgrammeActivation
+  activateImportedProgramme?:(source:string,startDate:string)=>Promise<void>
   syntheticProgrammePreview?:boolean
   initialView?:'atelier'|'week'|'detail'
 }
@@ -86,7 +90,7 @@ function CooldownGuide({steps,active=false}:{steps:readonly CooldownStep[];activ
   </>
 }
 const blankSession=():SessionDraft=>({rest:false,load:'',step:0,phase:'warmup',states:{},actuals:{}})
-export function Fitness({date, today, days, logs, saveWorkout, removeWorkout, onDateChange,customWorkouts=[],saveCustomWorkouts,scheduledWorkouts=[],safetyBlocks=[],blockDate,scheduleCustom,readOnly=false,recoveryStorageKey,onTrainingChange,programme,activateProgramme,syntheticProgrammePreview=false,initialView='atelier'}:WorkoutProps) {
+export function Fitness({date, today, days, logs, saveWorkout, removeWorkout, onDateChange,customWorkouts=[],saveCustomWorkouts,scheduledWorkouts=[],safetyBlocks=[],blockDate,scheduleCustom,readOnly=false,recoveryStorageKey,onTrainingChange,programme,activateProgramme,importedProgramme,activateImportedProgramme,syntheticProgrammePreview=false,initialView='atelier'}:WorkoutProps) {
   const baseToday=useRef(today??date).current
   const [customActive,setCustomActive]=useState<CustomWorkout|null>(null)
   const [customName,setCustomName]=useState('')
@@ -130,9 +134,17 @@ export function Fitness({date, today, days, logs, saveWorkout, removeWorkout, on
   useEffect(()=>{onTrainingChange?.(training);return ()=>onTrainingChange?.(false)},[training,onTrainingChange])
   const move=(to:View)=>{shouldFocus.current=true;setView(to);setFeedback('');setError('')}
   const datum=(d:string)=>days.find(x=>x.date===d)
+  const importedDays=useMemo(()=>new Map(importedProgramme?projectProgrammeImport(importedProgramme.programme,importedProgramme.startDate).map(day=>[day.date,day]):[]),[importedProgramme])
   const last=(d:string)=>[...logs].reverse().find(x=>x.date===d)
   const isBlocked=(d:string)=>safetyBlocks.includes(d)||stopped.includes(d)||logs.some(log=>log.date===d&&log.outcome==='stopped')
-  const forDate=(d:string)=>{const entry=datum(d), log=last(d), name=entry?.workout??log?.name??null;const snapshot=scheduledWorkouts.find(workout=>workout.date===d&&workout.name===name);return {entry,name,log,snapshot,guide:snapshot?null:guideFor(name),guarded:stopBlocks(log,isBlocked(d)), status:displayStatus(log,logStatus(log,!!entry?.workout,!!entry,isBlocked(d)))}}
+  const forDate=(d:string)=>{
+    const entry=datum(d), log=last(d), imported=importedDays.get(d), blocked=isBlocked(d)
+    const name=entry?.workout??log?.name??null
+    const snapshot=scheduledWorkouts.find(workout=>workout.date===d&&workout.name===name)
+    const status=displayStatus(log,logStatus(log,!!entry?.workout,!!entry,blocked))
+    return {entry,name,log,snapshot,imported,guide:snapshot||imported?null:guideFor(name),guarded:stopBlocks(log,blocked),
+      status:!log&&!blocked&&imported?.kind==='recreation'?'Recreation':!log&&!blocked&&imported?.kind==='recovery'?'Recovery':status}
+  }
   const hasSavedResult=savedDraft&&logs.some(log=>log.id===savedDraft.anchor.id)
   const pendingStop=savedDraft?.submission?.outcome==='stopped'
   const recoverable=savedDraft&&!hasSavedResult&&(pendingStop||!isBlocked(savedDraft.anchor.date))?savedDraft:null
@@ -193,7 +205,7 @@ export function Fitness({date, today, days, logs, saveWorkout, removeWorkout, on
   const partialLoad=currentLoad===undefined?(parseLoad(session.lastValidLoad??'')??null):currentLoad
   const invalidPartial=currentLoad===undefined||Object.values(session.actuals).some(invalidActual)
   const hasPartial=partialExercises.length>0||partialLoad!==null
-  const startAllowed=!readOnly && !!current.name && !current.guarded && !pending && !current.log && !recoverable
+  const startAllowed=!readOnly && !current.imported && !!current.name && !current.guarded && !pending && !current.log && !recoverable
   function begin() {
     if(!startAllowed)return
     if(!current.name)return
@@ -247,12 +259,12 @@ export function Fitness({date, today, days, logs, saveWorkout, removeWorkout, on
   const exitConfirmation=confirmExit&&<section className="fit-note" aria-label="Confirm workout exit"><h2>{hasPartial?'End this workout?':'Exit without saving?'}</h2><p>{hasPartial?'Entered activity will be saved without marking this workout complete.':'There is no activity to save. Existing records won’t change.'}</p><div className="fit-actions"><Primary disabled={pending} onClick={exit}>Confirm exit</Primary><LinkButton disabled={pending} onClick={()=>setConfirmExit(false)}>Keep workout</LinkButton></div></section>
   const title=(name:string)=><h1>{name}</h1>
   const heading=(name:string, back:View='atelier')=><div className="fit-mast">{back==='week'?<button className="fit-small fit-back" type="button" aria-label="Back to week" onClick={()=>move('week')}><svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m15 18-6-6 6-6"/></svg></button>:back!=='detail'||view!=='training'?<LinkButton onClick={()=>move(back)}>Back to {back==='detail'?'workout':'Fitness'}</LinkButton>:null}<span>{name}</span></div>
-  const choose=(d:string)=>{const info=forDate(d);return info.status==='Stopped'?'View safety status':info.log?'View workout record':info.name?'View workout':info.entry?'View recovery':'Choose training day'}
+  const choose=(d:string)=>{const info=forDate(d);return info.status==='Stopped'?'View safety status':info.log?'View workout record':info.imported?'View imported schedule day':info.name?'View workout':info.entry?'View recovery':'Choose training day'}
   const hero=(d:string, weekly=false)=>{
     const info=forDate(d), label=info.status==='Stopped'?'Session stopped':info.name??(info.entry?'Space to recover.':'Make time to move.')
     const kind=weekly?info.guarded||!info.name?'recovery':/walk/i.test(info.name)?'cardio':/mobility/i.test(info.name)?'mobility':'strength':'atelier'
     return <section className="fit-feature"><div><p className="fit-kicker">{weekly?info.status:<>{d===baseToday?'Today · ':''}{readable(d)} · {info.status}</>}</p>{weekly?<h2>{label}</h2>:title(label)}
-    <p>{info.guarded?'This session can’t be started or resumed.':info.guide?info.guide.length+' min · '+info.guide.movements.length+' movements':info.snapshot?info.snapshot.exercises.length+' exercises · Scheduled custom workout':info.entry?'Plan space for recovery.':'Choose a date or build an active week from Home.'}</p>
+    <p>{info.guarded?'This session can’t be started or resumed.':info.imported?'From your fictional imported schedule.':info.guide?info.guide.length+' min · '+info.guide.movements.length+' movements':info.snapshot?info.snapshot.exercises.length+' exercises · Scheduled custom workout':info.entry?'Plan space for recovery.':'Choose a date or build an active week from Home.'}</p>
     <div className="fit-actions"><Primary onClick={()=>openDate(d)}>{choose(d)}</Primary></div></div>
     <Photo key={kind} kind={kind} className={weekly?'fit-week-photo':'fit-portrait'}/>
     </section>
@@ -275,7 +287,7 @@ export function Fitness({date, today, days, logs, saveWorkout, removeWorkout, on
     catch{setError('Could not save this workout. The editor is still open.')}
     finally{write.current=false;setPending(false)}
   }
-  const scheduleDays=days.filter(d=>d.date>baseToday&&!scheduledWorkouts.some(workout=>workout.date===d.date)&&!logs.some(log=>log.date===d.date)&&!isBlocked(d.date)).sort((a,b)=>a.date.localeCompare(b.date))
+  const scheduleDays=days.filter(d=>d.date>baseToday&&!importedDays.has(d.date)&&!scheduledWorkouts.some(workout=>workout.date===d.date)&&!logs.some(log=>log.date===d.date)&&!isBlocked(d.date)).sort((a,b)=>a.date.localeCompare(b.date))
   async function placeCustom(){
     const saved=customWorkouts.find(item=>item.id===scheduleTarget?.id)
     if(readOnly||write.current||!scheduleCustom||!saved||!scheduleDays.some(d=>d.date===scheduleDate)){setError('Choose a future plan day without an actual record.');return}
@@ -303,7 +315,8 @@ export function Fitness({date, today, days, logs, saveWorkout, removeWorkout, on
       {activateProgramme&&!programme&&!readOnly&&(confirmProgramme?<div><p>{syntheticProgramme.name}: two fixed weeks starting {readable(syntheticActivation.startDate)}. Existing plans and records stay as they are.</p><div className="fit-actions"><Primary disabled={pending} onClick={()=>void confirmProgrammeActivation()}>Confirm activation</Primary><LinkButton disabled={pending} onClick={()=>setConfirmProgramme(false)}>Cancel</LinkButton></div></div>:<button className="fit-small" type="button" disabled={pending} onClick={()=>setConfirmProgramme(true)}>Activate programme</button>)}</section><LinkButton disabled={pending} onClick={togglePlan}>View week</LinkButton></div>
       {syntheticProgrammePreview&&!readOnly&&<ProgrammeImportPreview defaultStartDate={addDays(baseToday,28)} existingDates={new Set([
         ...days.map(day=>day.date),...logs.map(log=>log.date),...scheduledWorkouts.map(workout=>workout.date),...safetyBlocks,
-      ])}/>}
+      ])} active={importedProgramme} activate={activateImportedProgramme}
+      onOpenWeek={startDate=>{select(startDate);browseWeek(startDate);move('week')}}/>}
       {!readOnly&&saveCustomWorkouts&&<div><section><h2>My workouts</h2><p>Reusable routines, separate from your plan</p></section><div className="fit-actions"><LinkButton onClick={()=>move('custom')}>Open collection</LinkButton><LinkButton onClick={()=>openComposer()}>Create workout</LinkButton></div></div>}
       <div><section><h2>Exercise library</h2><p>Movement reference and setup cues</p></section><LinkButton onClick={()=>move('library')}>Browse</LinkButton></div>
       <div><section><h2>Training history</h2><p>{logs.length?'Review your saved workout records':'No workout records yet'}</p></section><LinkButton onClick={()=>move('history')}>View history</LinkButton></div>
@@ -327,7 +340,7 @@ export function Fitness({date, today, days, logs, saveWorkout, removeWorkout, on
   </>}
   {view==='detail'&&<>
     {heading('Workout guide','week')}
-    <section className="fit-compact workout-header"><div><p className="fit-kicker">{current.status}</p>{title(current.guarded?'Session stopped':current.name??(current.entry?'Rest and recovery.':'No workout planned.'))}
+    <section className="fit-compact workout-header"><div><p className="fit-kicker">{current.status}</p>{title(current.guarded?'Session stopped':current.name??(current.imported?.kind==='recreation'?'Recreation day.':current.imported?.kind==='recovery'?'Recovery day.':current.entry?'Rest and recovery.':'No workout planned.'))}
     {activeGuide?<p>{activeGuide.length} min · {activeGuide.movements.length} movements</p>:activeExercises?<p>{activeExercises.length} exercises</p>:null}</div>
     <Photo key={current.guarded?'recovery':/walk/i.test(workoutName)?'cardio':'strength'} kind={current.guarded?'recovery':/walk/i.test(workoutName)?'cardio':'strength'} className="fit-detail-photo workout-header-media"/></section>
     {current.guarded?<section className="fit-stop" aria-label="Workout safety"><h2>Safety comes first.</h2><p>This session cannot be restarted or replaced. If you have a real emergency, contact local emergency services.</p>{current.log?.outcome==='stopped'&&(current.log.exercises?.length||current.log.loadKg!==null)?<div><h3>Activity saved before stopping</h3>{current.log.loadKg!==null&&<p>{current.log.loadKg} kg recorded</p>}<ul>{current.log.exercises?.map((actual,index)=><li key={index}>{actual.name}{actualSummary(actual)?` · ${actualSummary(actual)}`:''}</li>)}</ul></div>:null}{!readOnly&&retry.current?.outcome==='stopped'&&<Primary disabled={pending} onClick={()=>{if(retry.current)void record('stopped',undefined,retry.current)}}>Retry saving stop</Primary>}</section>:
@@ -344,6 +357,11 @@ export function Fitness({date, today, days, logs, saveWorkout, removeWorkout, on
       </form>:
       <div className="fit-actions">{(current.log.outcome==='completed'||current.log.outcome==='modified'||current.status==='Ended early')&&<LinkButton onClick={()=>{revise({load:current.log?.loadKg?.toString()??'',actuals:{}});setConfirmDelete(false);setEditing(true)}}>{current.log.exercises?.length?'Edit workout record':'Edit recorded load'}</LinkButton>}
       {!confirmDelete?<LinkButton onClick={()=>setConfirmDelete(true)}>Delete workout record</LinkButton>:<><Primary disabled={pending} onClick={()=>void deleteLog(current.log!)}>Confirm delete</Primary><LinkButton onClick={()=>setConfirmDelete(false)}>Cancel delete</LinkButton></>}</div>)}</section>:
+    current.imported?<section className="fit-note" aria-label="Imported schedule day">
+      <h2>Fictional imported programme</h2>
+      <p>Authored week {current.imported.week}, day {current.imported.day}. Guided execution and workout logging are not enabled for imported sessions yet.</p>
+      {current.imported.template&&<ImportedProgrammeSteps template={current.imported.template}/>}
+    </section>:
     <>
       {activeGuide&&<><section className="fit-objective"><p>{activeGuide.focus}</p>{!!activeGuide.muscles.length&&<details><summary>{activeGuide.muscles.join(' · ')}</summary><p>These are example muscle groups. Illustrated anatomical references are pending review.</p></details>}</section>
       <section className="fit-list"><details><summary>Warm-up</summary><p>{activeGuide.warmup}</p></details><h2>Your exercises</h2><ol className="fit-exercise-list" role="list">{activeGuide.movements.map((m,i)=><li key={m.id}><details><summary className="fit-exercise-row"><span className="fit-exercise-number" aria-hidden="true">{i+1}</span><span className="fit-exercise-name">{m.name}<small>{m.target}</small></span><svg className="fit-exercise-chevron" aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m6 9 6 6 6-6"/></svg></summary><p>{m.cue}</p></details></li>)}</ol><details><summary>Cooldown</summary><CooldownGuide steps={activeGuide.cooldown}/></details></section></>}

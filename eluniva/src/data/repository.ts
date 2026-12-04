@@ -1,14 +1,17 @@
 import {openGoogleRepository} from './googleRepository';
 import {allowedGooglePilotOrigin} from './googlePilotOrigin';
+import {confirmImportedProgramme, localImportedProgrammeKey, readImportedProgramme, withImportedProgrammeDays, type ImportedProgrammeActivation} from './importedProgrammeLocal';
+import {projectProgrammeImport} from '../domain/programmeImport';
 import {createClient} from '@supabase/supabase-js';
 import {demoDays,empty,DEMO_ACCOUNTS,type Account,type Day,type WorkoutLog,type MealLog,type StepLog,type CustomWorkout,type ScheduledWorkout,type Snapshot} from '../domain/models';
 import type {RecordStore, SessionAccess} from '../domain/ports';
 import {datedProgramme,readProgrammeActivation,syntheticActivation,withProgrammeDays,type ProgrammeActivation} from '../domain/programmes';
 type Entity = WorkoutLog | MealLog | StepLog | CustomWorkout;
-export type RepositorySnapshot = Snapshot & {programme?: ProgrammeActivation};
+export type RepositorySnapshot = Snapshot & {programme?: ProgrammeActivation; importedProgramme?: ImportedProgrammeActivation};
 export interface Repository extends RecordStore, SessionAccess {
  read(account:string):Promise<RepositorySnapshot>;
  activateProgramme?:(account:string)=>Promise<RepositorySnapshot>;
+ activateImportedProgramme?:(account:string,source:string,startDate:string)=>Promise<RepositorySnapshot>;
  mode:'local'|'supabase'|'sheets';
  readOnly?:boolean;
  prepareSheets?:()=>Promise<void>;
@@ -28,11 +31,39 @@ export function makeLocal(storage:Pick<Storage,'getItem'|'setItem'|'removeItem'>
  const get=(id:string):RepositorySnapshot=>{
   const base=getBase(id);
   const raw=storage.getItem(programmeKey(id));
-  if(raw===null)return base;
-  // Keep a malformed activation isolated from existing journal records.
-  let programme:ProgrammeActivation;
-  try{programme=readProgrammeActivation(JSON.parse(raw));}catch{return base;}
-  return {...base,days:withProgrammeDays(base.days,programme),programme};
+  const importedRaw=storage.getItem(localImportedProgrammeKey(id));
+  // Keep malformed activations isolated from existing journal records. Import writes fail closed.
+  let programme:ProgrammeActivation|undefined, importedProgramme:ImportedProgrammeActivation|undefined;
+  try{if(raw!==null)programme=readProgrammeActivation(JSON.parse(raw));}catch{/* Keep existing journal usable. */}
+  try{if(importedRaw!==null)importedProgramme=readImportedProgramme(importedRaw,id);}catch{/* Keep existing journal usable. */}
+  return {...base,days:withImportedProgrammeDays(withProgrammeDays(base.days,programme),importedProgramme),programme,importedProgramme};
+ };
+ const mutate=async <T>(id:string,action:()=>T,requireLock=false):Promise<T>=>{
+  owned(id);
+  const locking=typeof navigator==='undefined'?undefined:navigator.locks;
+  if(!locking){
+   if(requireLock||storage.getItem(localImportedProgrammeKey(id))!==null)
+    throw new Error('A verified single-writer lock is unavailable on this browser.');
+   return action();
+  }
+  return locking.request('eluniva:synthetic:local-mutation:v1:'+id,()=>{owned(id);return action();});
+ };
+ const safetyDates=(id:string):string[]=>{
+  const storageKey='eluniva:synthetic:safety:v1:'+id;
+  const read=(from:Pick<Storage,'getItem'>)=>{
+   const raw=from.getItem(storageKey);if(raw===null)return [];
+   const list:unknown=JSON.parse(raw);
+   if(!Array.isArray(list)||list.some(day=>typeof day!=='string'||!/^20\d\d-\d\d-\d\d$/.test(day)))throw new Error('Safety dates could not be verified.');
+   return list as string[];
+  };
+  return [...read(storage),...(typeof sessionStorage!=='undefined'?read(sessionStorage):[])];
+ };
+ const pendingWorkoutDate=(id:string):string[]=>{
+  const raw=storage.getItem('eluniva:synthetic:workout-draft:v1:'+id);if(raw===null)return [];
+  const draft:unknown=JSON.parse(raw);
+  const date=(draft as {anchor?:{date?:unknown}}|null)?.anchor?.date;
+  if(typeof date!=='string'||!/^20\d\d-\d\d-\d\d$/.test(date))throw new Error('An unfinished workout could not be verified.');
+  return [date];
  };
  return {
   mode:'local',
@@ -41,7 +72,7 @@ export function makeLocal(storage:Pick<Storage,'getItem'|'setItem'|'removeItem'>
   signOut:async()=>{storage.removeItem(sessionKey);},
   onSessionChange(listener){const cb=(e:StorageEvent)=>{if(e.key===sessionKey)listener(signed());};window.addEventListener('storage',cb);return ()=>window.removeEventListener('storage',cb);},
   read:async id=>get(id),
-  activateProgramme:async id=>{
+  activateProgramme:async id=>mutate(id,()=>{
    const before=get(id);
    if(before.programme)return before;
    if(storage.getItem(programmeKey(id))!==null)throw new Error('Existing programme could not be verified');
@@ -49,9 +80,22 @@ export function makeLocal(storage:Pick<Storage,'getItem'|'setItem'|'removeItem'>
    if(datedProgramme(syntheticActivation).some(day=>occupied.has(day.date)))throw new Error('Programme dates already have workout records');
    storage.setItem(programmeKey(id),JSON.stringify(syntheticActivation));
    return get(id);
-  },
-  save:async(id,kind,row)=>{const before=getBase(id);if(kind==='scheduled'){const r=row as ScheduledWorkout;if(r.date<='2026-12-07'||!get(id).days.some(d=>d.date===r.date)||before.workouts.some(w=>w.date===r.date)||before.scheduled.some(w=>w.date===r.date&&w.id!==r.id))throw new Error('Date no longer eligible');}storage.setItem(dataKey(id),JSON.stringify({...before,[kind]:replace(before[kind],row)}));},
-  remove:async(id,kind,row)=>{const before=getBase(id);storage.setItem(dataKey(id),JSON.stringify({...before,[kind]:before[kind].filter(r=>r.id!==row)}));},
+  }),
+  activateImportedProgramme:async(id,source,startDate)=>mutate(id,()=>{
+   confirmImportedProgramme(storage,id,source,startDate,()=>{
+    const before=get(id);
+    if(storage.getItem(programmeKey(id))!==null&&!before.programme)throw new Error('Existing programme could not be verified.');
+    return new Set([...before.days,...before.workouts,...before.scheduled].map(row=>row.date).concat(safetyDates(id),pendingWorkoutDate(id)));
+   });
+   const result=get(id);if(!result.importedProgramme)throw new Error('Programme activation could not be verified. Reload and check before retrying.');
+   return result;
+  },true),
+  save:async(id,kind,row)=>mutate(id,()=>{const before=getBase(id);if(kind==='scheduled'){
+   const r=row as ScheduledWorkout,snapshot=get(id),activated=snapshot.importedProgramme;
+   if(r.date<='2026-12-07'||!snapshot.days.some(d=>d.date===r.date)||before.workouts.some(w=>w.date===r.date)||before.scheduled.some(w=>w.date===r.date&&w.id!==r.id)||
+       (activated&&projectProgrammeImport(activated.programme,activated.startDate).some(day=>day.date===r.date)))throw new Error('Date no longer eligible');
+   }storage.setItem(dataKey(id),JSON.stringify({...before,[kind]:replace(before[kind],row)}));}),
+  remove:async(id,kind,row)=>mutate(id,()=>{const before=getBase(id);storage.setItem(dataKey(id),JSON.stringify({...before,[kind]:before[kind].filter(r=>r.id!==row)}));}),
  };
 }
 type BackendRow=Record<string,unknown>;

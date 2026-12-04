@@ -50,3 +50,8 @@
 .nutrition-logging .diary-plan-summary { padding-block: 0; }
 
 .nutrition-logging .diary-plan-summary > span:nth-child(2) { min-inline-size: 0; overflow-wrap: anywhere; }
+
+.nutrition-logging .meal-rotation-trial fieldset { min-inline-size: 0; border: 0; padding: 0; margin: .75rem 0; }
+.nutrition-logging .meal-rotation-trial legend { margin-bottom: .35rem; }
+.nutrition-logging .meal-rotation-trial :is(input, select, textarea) { inline-size: 100%; max-inline-size: 100%; min-block-size: 44px; box-sizing: border-box; }
+.nutrition-logging .meal-rotation-trial :is(li, label, legend) { overflow-wrap: anywhere; }

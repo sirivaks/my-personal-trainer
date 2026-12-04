@@ -1,0 +1,71 @@
+import { describe, expect, it } from 'vitest';
+import { ROTATION_WEEKDAYS, type MealRotation, type RotationDay, type RotationWeekday } from '../domain/mealRotation';
+import {
+  deleteRotationRecipe, localMealRotationKey, putRotationRecipe, readLocalMealRotation,
+  validateMealRotationPlan, writeLocalMealRotation, type MealRotationPlan,
+} from './localMealRotation';
+
+const rotation: MealRotation = {
+  recipes: [{ id: 'mint', name: 'Mint bowl', method: 'Mix fictional ingredients.' }, { id: 'lime', name: 'Lime soup', method: 'Stir.' }],
+  menus: [{ id: 'garden', name: 'Garden menu', meals: { lunch: 'mint' } }],
+  week: Object.fromEntries(ROTATION_WEEKDAYS.map((day, i) => [
+    day, i === 0 ? { kind: 'menu', menuId: 'garden' } : { kind: 'flexible' }
+  ])) as Record<RotationWeekday, RotationDay>,
+};
+const plan: MealRotationPlan = { rotation, swaps: [{ date: '2026-12-14', slot: 'lunch', recipeId: 'lime' }] };
+function fixture() {
+  const map = new Map<string, string>([['eluniva:synthetic:active:v1', 'rowan']]);
+  const storage = { getItem: (key: string) => map.get(key) ?? null, setItem: (key: string, value: string) => { map.set(key, value); } };
+  const locks = { request: async (key: string, callback: LockGrantedCallback<unknown>) => callback({ name: key, mode: 'exclusive' }) } as Pick<LockManager, 'request'>;
+  return { map, storage, locks };
+}
+describe('fictional meal planning persistence', () => {
+  it('keeps separate demo accounts, verifies readback and rejects a stale tab', async () => {
+    const { map, storage, locks } = fixture();
+    const empty = readLocalMealRotation(storage, 'rowan');
+    const first = await writeLocalMealRotation(storage, locks, 'rowan', empty, plan);
+    expect(first.plan).toEqual(plan);
+    expect(readLocalMealRotation(storage, 'rowan')).toEqual(first);
+    expect(() => readLocalMealRotation(storage, 'jules')).toThrow(/session changed/);
+    map.set('eluniva:synthetic:active:v1','jules');
+    expect(readLocalMealRotation(storage, 'jules')).toEqual({ raw: null, plan: null });
+    map.set('eluniva:synthetic:active:v1','rowan');
+    expect(() => localMealRotationKey('real-user')).toThrow();
+    const update = await writeLocalMealRotation(storage, locks, 'rowan', first, { rotation, swaps: [] });
+    await expect(writeLocalMealRotation(storage, locks, 'rowan', first, plan)).rejects.toThrow(/changed in another tab/);
+    expect(readLocalMealRotation(storage, 'rowan')).toEqual(update);
+  });
+  it('can create and edit a recipe but will not remove menu or swap references', () => {
+    const added = putRotationRecipe(plan, { id: 'teal', name: 'Teal platter', method: 'Mix.' });
+    const edited = putRotationRecipe(added, { id: 'teal', name: 'Teal plate', method: 'Stir.' });
+    expect(edited.rotation.recipes).toHaveLength(3);
+    expect(edited.rotation.recipes.find(recipe => recipe.id === 'teal')?.name).toBe('Teal plate');
+    expect(deleteRotationRecipe(edited, 'teal')).toEqual(plan);
+    for (const id of ['mint', 'lime']) expect(() => deleteRotationRecipe(plan, id)).toThrow(/Remove this recipe/);
+  });
+  it('rejects corruption, unknown references, duplicate slots and oversized collections', async () => {
+    const { map, storage, locks } = fixture();
+    expect(() => validateMealRotationPlan({ ...plan, swaps: [...plan.swaps, ...plan.swaps] })).toThrow();
+    expect(() => validateMealRotationPlan({ ...plan, swaps: [{ ...plan.swaps[0], recipeId: 'not-in-library' }] })).toThrow();
+    expect(() => validateMealRotationPlan({ ...plan, rotation: { ...rotation, recipes: Array.from({ length: 17 }, (_, i) => ({ id: 'test-' + i, name: 'Test', method: 'Mix' })) } })).toThrow();
+    await expect(writeLocalMealRotation(storage, undefined, 'rowan', { raw: null, plan: null }, plan)).rejects.toThrow(/cannot safely save/);
+    expect(map.has(localMealRotationKey('rowan'))).toBe(false);
+    map.set(localMealRotationKey('rowan'), JSON.stringify({ version: 1, owner: 'jules', plan }));
+    expect(() => readLocalMealRotation(storage, 'rowan')).toThrow();
+    await expect(writeLocalMealRotation(storage, locks, 'rowan', { raw: null, plan: null }, plan)).rejects.toThrow();
+  });
+  it('rejects a queued write after the active session switches', async () => {
+    const { storage, map } = fixture();
+    const queued = { request: async (key: string, callback: LockGrantedCallback<unknown>) => {
+      map.set('eluniva:synthetic:active:v1','jules');
+      return callback({ name: key, mode: 'exclusive' });
+    } } as Pick<LockManager, 'request'>;
+    await expect(writeLocalMealRotation(storage, queued, 'rowan', { raw: null, plan: null }, plan)).rejects.toThrow(/session changed/);
+    expect(map.has(localMealRotationKey('rowan'))).toBe(false);
+  });
+  it('does not report success when the browser drops the write', async () => {
+    const { storage, locks } = fixture();
+    const fake = { getItem: storage.getItem, setItem: () => undefined };
+    await expect(writeLocalMealRotation(fake, locks, 'rowan', { raw: null, plan: null }, plan)).rejects.toThrow(/could not be verified/);
+  });
+});

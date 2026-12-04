@@ -14,7 +14,7 @@ export interface MealOption {
 }
 export interface NutritionProps {
   readOnly?: boolean;
-  syntheticRotationPreview?: boolean;
+  syntheticRotationAccountId?: string;
   date: string;
   options?: readonly MealOption[];
   plannedMeal: string | null;
@@ -64,7 +64,7 @@ function makeDraft(date: string, mealSlot?: MealSlot, name = '', mode: Draft['mo
 }
 
 export function Nutrition({
-  date, options, plannedMeal, onSelectMeal, meals, saveMeal, removeMeal, readOnly = false, syntheticRotationPreview = false,
+  date, options, plannedMeal, onSelectMeal, meals, saveMeal, removeMeal, readOnly = false, syntheticRotationAccountId,
 }: NutritionProps) {
   const id = useId();
   const editor = useRef<HTMLInputElement>(null);
@@ -303,7 +303,7 @@ export function Nutrition({
       {!readOnly && <div className="row">{mealOptions.map((option) => <button key={option.id} type="button" className="secondary"
         aria-pressed={selected === option.name} disabled={pending || !!form}
         onClick={() => chooseMeal(option)}>{option.name}</button>)}</div>}
-      {syntheticRotationPreview && !readOnly && <MealRotationPreview date={date} />}
+      {syntheticRotationAccountId && !readOnly && <MealRotationPreview key={syntheticRotationAccountId} date={date} owner={syntheticRotationAccountId} />}
       {!form && !entrySlot && error && !deleteId && <p className="el-error" role="alert">{error}</p>}
     </details>
     <p className="diary-feedback" role="status">{status}</p>
