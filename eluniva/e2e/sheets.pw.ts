@@ -9,7 +9,7 @@ const scope = 'https://www.googleapis.com/auth/drive.file'
 const subject = 'synthetic-owner-111'
 const header = ['schema_version','operation_id','subject','kind','entity_id','base_version','action','timestamp','payload']
 
-type Options={oauth?:'allow'|'deny';sheetStatus?:200|401|403;shared?:boolean;writes?:boolean;loseFirstAppendResponse?:boolean;loseCreateResponse?:boolean;commitThenLoseCreateResponse?:boolean;expiresIn?:number;ambiguousFiles?:boolean;overrideBinding?:Record<string,string>|null;lookupIncomplete?:boolean;wrongLedgerSubject?:boolean}
+type Options={empty?:boolean;oauth?:'allow'|'deny';sheetStatus?:200|401|403;shared?:boolean;writes?:boolean;loseFirstAppendResponse?:boolean;loseCreateResponse?:boolean;commitThenLoseCreateResponse?:boolean;expiresIn?:number;ambiguousFiles?:boolean;overrideBinding?:Record<string,string>|null;lookupIncomplete?:boolean;wrongLedgerSubject?:boolean}
 type MockLedger = {appendRows:unknown[][];createdFiles:Set<string>;bindings:Map<string,Record<string,string>>}
 async function setup(context:BrowserContext,options:Options={},ledger?:MockLedger) {
   const external: {url:URL,auth:string|undefined,method:string}[]=[]
@@ -86,6 +86,7 @@ async function setup(context:BrowserContext,options:Options={},ledger?:MockLedge
         return json({spreadsheetId:currentFile,updatedCells:9,updatedRange:"'Eluniva_v1'!A1:I1"});
       }
       if(options.sheetStatus&&options.sheetStatus!==200)return json({error:{status:options.sheetStatus===401?'UNAUTHENTICATED':'PERMISSION_DENIED'}},options.sheetStatus);
+      if(options.empty)return json({range:"'Eluniva_v1'!A1:I1",values:[header]});
       const day='2026-12-07';
       const sampleMeal=second?'Synthetic second account lunch':'Synthetic first account lunch';
       return json({range:"'Eluniva_v1'!A1:I2",values:[header,[1,'fixture-day-2026-12-07',options.wrongLedgerSubject?'synthetic-owner-999':owner,'days',day,0,'save','2026-12-03T00:00:00.000Z',JSON.stringify({date:day,workout:'Lower body strength',meal:sampleMeal})],...appendRows.filter(row=>row[2]===owner)]});
@@ -159,6 +160,23 @@ test('setup explicitly creates only one private synthetic sheet and never persis
   await expect(page.getByText('Synthetic first account lunch',{exact:true})).toBeVisible();
   expect(mock.external.filter(r=>r.method==='POST'&&r.url.hostname==='sheets.googleapis.com')).toHaveLength(1);
   await tokenIsAbsent(page);
+  expect(mock.unexpected).toEqual([]);
+});
+
+test('an authenticated empty workbook shows first-time guidance without sample plans',async({page,context})=>{
+  const mock=await setup(context,{empty:true});
+  await page.goto('/');
+  await connect(page).click();
+  await create(page).click();
+  await expect(page.getByText('Getting started',{exact:true})).toBeVisible();
+  await expect(page.getByRole('heading',{name:'No workout planned',exact:true})).toBeVisible();
+  await page.getByRole('navigation').getByRole('button',{name:'Fitness',exact:true}).click();
+  await expect(page.getByRole('heading',{name:'Make Fitness yours'})).toBeVisible();
+  await page.getByRole('navigation').getByRole('button',{name:'Nutrition',exact:true}).click();
+  await expect(page.getByRole('heading',{name:'Start your nutrition diary'})).toBeVisible();
+  await page.getByRole('button',{name:/Planned meals/}).click();
+  await expect(page.getByRole('heading',{name:'No meal plan linked'})).toBeVisible();
+  await expect(page.getByText(/Garden menu|Dal and jeera rice|Synthetic first account lunch/)).toHaveCount(0);
   expect(mock.unexpected).toEqual([]);
 });
 

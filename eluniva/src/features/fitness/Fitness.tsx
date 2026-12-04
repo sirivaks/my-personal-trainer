@@ -32,6 +32,7 @@ type WorkoutProps={
   blockDate?:(date:string)=>void
   scheduleCustom?:(date:string,workout:CustomWorkout)=>Promise<void>
   onTrainingChange?:(active:boolean)=>void
+  firstUse?:boolean
   programme?:ProgrammeActivation
   activateProgramme?:()=>Promise<void>
   importedProgramme?:ImportedProgrammeActivation
@@ -101,7 +102,7 @@ function ImportedStage({steps}:{steps:readonly ImportedProgrammeStep[]}) {
     {step.technique&&<p>{step.technique}</p>}</li>)}</ol>
 }
 
-export function Fitness({date, today, days, logs, saveWorkout, removeWorkout, onDateChange,customWorkouts=[],saveCustomWorkouts,scheduledWorkouts=[],safetyBlocks=[],blockDate,scheduleCustom,readOnly=false,recoveryStorageKey,onTrainingChange,programme,activateProgramme,importedProgramme,activateImportedProgramme,testProgrammeTools=false,canRunImported=false,sheetsPlanRehearsal=false,initialView='atelier',onBackFromDirect,directBackLabel='Back to Fitness'}:WorkoutProps) {
+export function Fitness({date, today, firstUse=false, days, logs, saveWorkout, removeWorkout, onDateChange,customWorkouts=[],saveCustomWorkouts,scheduledWorkouts=[],safetyBlocks=[],blockDate,scheduleCustom,readOnly=false,recoveryStorageKey,onTrainingChange,programme,activateProgramme,importedProgramme,activateImportedProgramme,testProgrammeTools=false,canRunImported=false,sheetsPlanRehearsal=false,initialView='atelier',onBackFromDirect,directBackLabel='Back to Fitness'}:WorkoutProps) {
   const baseToday=useRef(today??date).current
   const [customActive,setCustomActive]=useState<CustomWorkout|null>(null)
   const [customName,setCustomName]=useState('')
@@ -350,7 +351,10 @@ export function Fitness({date, today, days, logs, saveWorkout, removeWorkout, on
         {savedPlanStart&&monday(savedPlanStart)!==monday(date)&&<LinkButton disabled={pending} onClick={()=>{browseWeek(savedPlanStart);select(savedPlanStart);move('week')}}>Jump to programme start</LinkButton>}
       </div>
     </section>}
-    {!days.length&&canSetUp&&<section className="fit-landing-plan" aria-label="Get started"><div><h2>Find your starting point.</h2><p>Set up a training plan when you’re ready, or make a workout of your own.</p></div>
+    {firstUse&&<section className="fit-landing-plan" aria-label="Get started with Fitness">
+      <div><h2>Make Fitness yours</h2><p>No training plan is linked yet. When one is linked, your schedule will appear here.{canCreate?' You can also create a workout of your own.':''}</p></div>
+    </section>}
+    {!days.length&&canSetUp&&!firstUse&&<section className="fit-landing-plan" aria-label="Get started"><div><h2>Find your starting point.</h2><p>Set up a training plan when you’re ready, or make a workout of your own.</p></div>
       <div className="fit-actions"><Primary disabled={pending} onClick={()=>move('setup')}>Set up my plan</Primary>{canCreate&&<LinkButton onClick={()=>openComposer()}>Create workout</LinkButton>}</div>
     </section>}
     {canCreate&&(days.length>0||customWorkouts.length>0||!canSetUp)&&<section className="fit-list fit-saved-workouts" aria-label="My workouts">

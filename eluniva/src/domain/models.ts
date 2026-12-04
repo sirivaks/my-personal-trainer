@@ -12,6 +12,7 @@ export type ScheduledWorkout=CustomWorkout&{date:string;templateId:string};
 export type Account={id:string;name:string};
 export type Snapshot={days:Day[]; workouts:WorkoutLog[]; meals:MealLog[]; steps:StepLog[]; custom:CustomWorkout[]; scheduled:ScheduledWorkout[]};
 export const DEMO_DATE='2026-12-07';
+export const EMPTY_PREVIEW_ACCOUNT:Account={id:'empty-preview',name:''};
 export const DEMO_ACCOUNTS:Account[]=[{id:'rowan',name:'Rowan'},{id:'jules',name:'Jules'}];
 export const empty:Snapshot={days:[],workouts:[],meals:[],steps:[],custom:[],scheduled:[]};
 export const addDays=(d:string,n:number)=>{const t=new Date(d+'T12:00:00Z');t.setUTCDate(t.getUTCDate()+n);return t.toISOString().slice(0,10);};

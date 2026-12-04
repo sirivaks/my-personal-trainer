@@ -86,3 +86,8 @@ nav button{border-radius:0}
 
 /* Keep the single-word Progress title intact at narrow, enlarged text sizes. */
 .el-progress h1{font-size:min(var(--el-display-size),19vw);overflow-wrap:normal}
+
+.el-preview-start{display:grid;justify-items:start;gap:1.25rem;margin-block:1.5rem}
+.el-preview-start p{margin-block:0 .5rem}
+.el-home-workout .el-kicker{margin-block:0 .35rem}
+.el-home-workout p:not(.el-kicker){color:var(--el-muted);margin-block:0 .75rem}

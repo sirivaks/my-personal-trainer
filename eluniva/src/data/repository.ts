@@ -5,7 +5,7 @@ import {allowedGooglePilotOrigin,allowedSheetsPlanRehearsal,allowedLiveSynthetic
 import {confirmImportedProgramme, localImportedProgrammeKey, readImportedProgramme, withImportedProgrammeDays, type ImportedProgrammeActivation} from './importedProgrammeLocal';
 import {projectProgrammeImport} from '../domain/programmeImport';
 import {createClient} from '@supabase/supabase-js';
-import {demoDays,empty,DEMO_ACCOUNTS,type Account,type Day,type WorkoutLog,type MealLog,type StepLog,type CustomWorkout,type ScheduledWorkout,type Snapshot} from '../domain/models';
+import {demoDays,empty,DEMO_ACCOUNTS,EMPTY_PREVIEW_ACCOUNT,type Account,type Day,type WorkoutLog,type MealLog,type StepLog,type CustomWorkout,type ScheduledWorkout,type Snapshot} from '../domain/models';
 import type {RecordStore, SessionAccess} from '../domain/ports';
 import {datedProgramme,readProgrammeActivation,syntheticActivation,withProgrammeDays,type ProgrammeActivation} from '../domain/programmes';
 type Entity = WorkoutLog | MealLog | StepLog | CustomWorkout;
@@ -30,9 +30,10 @@ const programmeKey=(id:string)=>'eluniva:synthetic:programme:v1:'+id;
 const dataKey=(id:string)=>'eluniva:synthetic:data:v1:'+id;
 const replace=(rows:Entity[],row:Entity)=>rows.some(r=>r.id===row.id)?rows.map(r=>r.id===row.id?row:r):[...rows,row];
 export function makeLocal(storage:Pick<Storage,'getItem'|'setItem'|'removeItem'>):Repository {
- const signed=()=>DEMO_ACCOUNTS.find(a=>a.id===storage.getItem(sessionKey))??null;
+ const localAccounts=[EMPTY_PREVIEW_ACCOUNT,...DEMO_ACCOUNTS];
+ const signed=()=>localAccounts.find(a=>a.id===storage.getItem(sessionKey))??null;
  const owned=(id:string)=>{if(signed()?.id!==id)throw new Error('Session changed');};
- const getBase=(id:string):Snapshot=>{owned(id);const raw=storage.getItem(dataKey(id));return {...empty,days:demoDays(id),...(raw?JSON.parse(raw):{})};};
+ const getBase=(id:string):Snapshot=>{owned(id);const raw=storage.getItem(dataKey(id));return {...empty,days:id===EMPTY_PREVIEW_ACCOUNT.id?[]:demoDays(id),...(raw?JSON.parse(raw):{})};};
  const get=(id:string):RepositorySnapshot=>{
   const base=getBase(id);
   const raw=storage.getItem(programmeKey(id));
@@ -73,7 +74,7 @@ export function makeLocal(storage:Pick<Storage,'getItem'|'setItem'|'removeItem'>
  return {
   mode:'local',
   account:async()=>signed(),
-  signIn:async(id)=>{const a=DEMO_ACCOUNTS.find(a=>a.id===id);if(!a)throw new Error('Unknown synthetic account');storage.setItem(sessionKey,id);return a;},
+  signIn:async(id)=>{const a=localAccounts.find(a=>a.id===id);if(!a)throw new Error('Unknown synthetic account');storage.setItem(sessionKey,id);return a;},
   signOut:async()=>{storage.removeItem(sessionKey);},
   onSessionChange(listener){const cb=(e:StorageEvent)=>{if(e.key===sessionKey)listener(signed());};window.addEventListener('storage',cb);return ()=>window.removeEventListener('storage',cb);},
   read:async id=>get(id),

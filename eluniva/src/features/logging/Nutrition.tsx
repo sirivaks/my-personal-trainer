@@ -24,6 +24,7 @@ export interface NutritionProps {
   onDateChange?: (date: string) => void;
   date: string;
   plannedMeal?: string | null;
+  firstUse?: boolean;
   meals: readonly MealLog[];
   saveMeal: (log: MealLog) => Promise<void>;
   removeMeal: (id: string) => Promise<void>;
@@ -61,7 +62,7 @@ function makeDraft(date: string, mealSlot?: MealSlot, name = '', mode: Draft['mo
 }
 
 export function Nutrition({
-  date, plannedMeal, meals, saveMeal, removeMeal, readOnly = false, syntheticRotationAccountId, rehearsalRotation, liveSyntheticPlan, menuOpen: controlledMenu, onOpenMenu, onBackFromMenu, onOpenDiary, onDateChange,
+  date, plannedMeal, firstUse = false, meals, saveMeal, removeMeal, readOnly = false, syntheticRotationAccountId, rehearsalRotation, liveSyntheticPlan, menuOpen: controlledMenu, onOpenMenu, onBackFromMenu, onOpenDiary, onDateChange,
 }: NutritionProps) {
   const id = useId();
   const [localMenu, setLocalMenu] = useState(false);
@@ -334,11 +335,12 @@ export function Nutrition({
           start({ ...makeDraft(date, slot, recipe.name), portion: recipe.portion ?? null });
           if (onOpenDiary) onOpenDiary(); else setLocalMenu(false);
         }} />
-      : <p>{plannedMeal ?? 'No menu has been set for this day.'}</p>}
+      : <section className="diary-intro">{firstUse&&<h2>No meal plan linked</h2>}<p>{plannedMeal ?? 'No menu has been set for this day.'}</p>{firstUse&&!readOnly&&<button type="button" className="secondary" onClick={()=>{if(onOpenDiary)onOpenDiary();else setLocalMenu(false);}}>Go to nutrition diary</button>}</section>}
     {!form && error && <p className="el-error" role="alert">{error}</p>}
   </div>;
   return <div className="nutrition-logging">
     <section className="diary-intro"><h1>Nutrition diary</h1>{readOnly && <p>Read-only meal diary.</p>}</section>
+    {firstUse&&<section className="diary-intro" aria-label="Get started with Nutrition"><h2>Start your nutrition diary</h2><p>No meal plan is linked yet.{!readOnly?' You can log a meal whenever you’re ready.':''}</p></section>}
     {loggedHere.length > 0 && <details className="diary-totals">
       <summary className="diary-totals-summary">
         <span className="diary-summary-copy">Nutrition totals</span>
