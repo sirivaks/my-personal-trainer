@@ -2,7 +2,7 @@ import { MEAL_SLOTS, type MealSlot } from './models';
 
 export const ROTATION_WEEKDAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'] as const;
 export type RotationWeekday = typeof ROTATION_WEEKDAYS[number];
-export type Recipe = Readonly<{ id: string; name: string; method: string }>;
+export type Recipe = Readonly<{ id: string; name: string; method: string; portion?: string }>;
 type MenuMeals = Readonly<Partial<Record<MealSlot, string>>>;
 export type RotationMenu = Readonly<{ id: string; name: string; meals: MenuMeals }>;
 export type RotationDay = Readonly<{ kind: 'menu'; menuId: string } | { kind: 'flexible' }>;

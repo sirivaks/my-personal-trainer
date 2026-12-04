@@ -55,3 +55,17 @@
 .nutrition-logging .meal-rotation-trial legend { margin-bottom: .35rem; }
 .nutrition-logging .meal-rotation-trial :is(input, select, textarea) { inline-size: 100%; max-inline-size: 100%; min-block-size: 44px; box-sizing: border-box; }
 .nutrition-logging .meal-rotation-trial :is(li, label, legend) { overflow-wrap: anywhere; }
+
+.nutrition-logging :is(.diary-plan-summary,.meal-rotation-trial summary,.meal-plan-settings summary) { text-decoration: none; }
+.nutrition-logging .meal-plan-day > .small { margin-block-end: .2rem; }
+.nutrition-logging .meal-plan-day > h3 { margin-block: 0 .65rem; }
+.nutrition-logging .meal-plan-slot { padding-block: .8rem; border-top: 1px solid var(--el-line, #e3d8ca); }
+.nutrition-logging .meal-plan-slot > :is(h4,p) { margin-block: 0 .22rem; overflow-wrap: anywhere; }
+.nutrition-logging .meal-plan-slot .row { gap: .45rem; flex-wrap: wrap; }
+.nutrition-logging .meal-plan-slot button { min-block-size: 44px; min-inline-size: 44px; white-space: normal; }
+.nutrition-logging .meal-plan-settings { margin-block: .55rem .2rem; }
+.nutrition-logging .meal-plan-settings > summary { min-block-size: 44px; align-content: center; overflow-wrap: anywhere; }
+.nutrition-logging .meal-plan-feedback:empty { display: none; }
+.nutrition-logging .diary-plan-summary { position: relative; flex-wrap: wrap; padding-inline-end: 1rem; }
+.nutrition-logging .diary-plan-summary > span:nth-child(2) { flex: 1 1 7.5rem; }
+.nutrition-logging .diary-plan-summary::after { position: absolute; inset-inline-end: 0; inset-block-start: .25rem; }

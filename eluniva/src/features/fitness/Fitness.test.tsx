@@ -10,10 +10,11 @@ const staticView=(readOnly:boolean,initialView:'atelier'|'week'|'detail',saved=f
 )
 
 describe('Sheets Fitness browse mode',()=>{
-  it('shows browsable calendar and history without custom creation or adjustments',()=>{
+  it('shows configured workout and calendar without standalone history, exercise library, or creation in read-only mode',()=>{
     const markup=staticView(true,'atelier')
     expect(markup).toContain('Training calendar')
-    expect(markup).toContain('View history')
+    expect(markup).not.toContain('View history')
+    expect(markup).not.toContain('Exercise library')
     expect(markup).toContain('View workout')
     expect(markup).not.toContain('Create workout')
     expect(markup).not.toContain('Adjust session')

@@ -280,6 +280,13 @@ export function Nutrition({
     </article>);
   }
 
+  const mealChoices = !readOnly && <details className="meal-plan-settings">
+    <summary>Choose a meal idea</summary>
+    {selected && <p>Selected idea: {selected}</p>}
+    <div className="row">{mealOptions.map(option => <button key={option.id} type="button" className="secondary"
+      aria-pressed={selected === option.name} disabled={pending || !!form}
+      onClick={() => chooseMeal(option)}>{option.name}</button>)}</div>
+  </details>;
   return <div className="nutrition-logging">
     <section className="diary-intro"><h1>Nutrition diary</h1>{readOnly && <p>Read-only meal diary.</p>}</section>
     <section className="card diary-totals">
@@ -297,13 +304,18 @@ export function Nutrition({
           {!photoFailed && <img src={import.meta.env.BASE_URL + 'visuals/images/food-planned.webp'} alt="" width={88} height={88}
             onError={() => setPhotoFailed(true)} />}
         </span>
-        <span><strong>Planned meals</strong><br /><span className="small">{selected ?? 'A little inspiration for the day'}</span></span>
+        <span><strong>Planned meals</strong><br /><span className="small">View the menu for this day</span></span>
       </summary>
       <p>Meal plans don’t count in your diary unless you log them.</p>
-      {!readOnly && <div className="row">{mealOptions.map((option) => <button key={option.id} type="button" className="secondary"
-        aria-pressed={selected === option.name} disabled={pending || !!form}
-        onClick={() => chooseMeal(option)}>{option.name}</button>)}</div>}
-      {syntheticRotationAccountId && !readOnly && <MealRotationPreview key={syntheticRotationAccountId} date={date} owner={syntheticRotationAccountId} />}
+      {syntheticRotationAccountId && !readOnly
+        ? <MealRotationPreview key={syntheticRotationAccountId} date={date} owner={syntheticRotationAccountId}
+          fallback={mealChoices} actionsDisabled={pending || !!form} onDraft={(slot, recipe, element) => {
+            rememberOrigin(element);
+            setEntrySlot(null);
+            const next = makeDraft(date, slot, recipe.name);
+            start({ ...next, portion: recipe.portion ?? '', originalPortion: recipe.portion ?? '' });
+          }} />
+        : <><p>{selected ?? 'No menu has been set for this day.'}</p>{mealChoices}</>}
       {!form && !entrySlot && error && !deleteId && <p className="el-error" role="alert">{error}</p>}
     </details>
     <p className="diary-feedback" role="status">{status}</p>
@@ -325,7 +337,7 @@ export function Nutrition({
             <h4 ref={sourcePanel} tabIndex={-1}>Add food to {label.toLowerCase()}</h4>
             <div className="row">
               <button type="button" onClick={() => start(makeDraft(date, value))}>Enter food manually</button>
-              {selected && <button className="secondary" type="button" onClick={() => start(makeDraft(date, value, selected))}>Use planned meal</button>}
+              {selected && <button className="secondary" type="button" onClick={() => start(makeDraft(date, value, selected))}>Use meal idea</button>}
             </div>
             {recent.length > 0 && <p className="small">Recent foods</p>}
             {recent.length > 0 && <div className="row">{recent.map((meal) => <button className="secondary" type="button" key={meal.id}

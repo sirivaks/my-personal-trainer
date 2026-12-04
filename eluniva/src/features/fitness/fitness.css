@@ -17,7 +17,7 @@
 .fit-mast {padding-bottom:10px;border-bottom:1px solid var(--fit-hair);color:var(--fit-muted);font-size:.75rem;letter-spacing:.08em;text-transform:uppercase}
 .fit-actions {justify-content:flex-start;margin-top:10px}
 .fit-shell .fit-link,.fit-shell .fit-primary,.fit-shell .fit-small {border-radius:4px;box-shadow:none}
-.fit-shell .fit-link {color:var(--fit-clay);background:transparent;border:0;text-decoration:underline;text-underline-offset:4px;padding:2px 1px;font-weight:650}
+.fit-shell .fit-link {color:var(--fit-clay);background:transparent;text-decoration:none;padding:5px 10px;font-weight:650;border:1px solid var(--fit-hair)}
 .fit-shell .fit-primary {background:var(--fit-clay);color:#fff;border:1px solid var(--fit-clay);padding:6px 11px;font-weight:650}
 .fit-shell .fit-small {background:transparent;color:var(--fit-ink);border:1px solid var(--fit-hair);font-size:1.25rem}
 .fit-feature,.fit-compact {display:grid;grid-template-columns:minmax(0,1.2fr) minmax(105px,.8fr);align-items:center;gap:clamp(12px,4vw,32px)}
@@ -37,7 +37,7 @@
 .fit-list li::marker {color:var(--fit-clay)}
 .fit-weekdates {display:grid;grid-template-columns:repeat(7,minmax(44px,1fr));gap:4px;overflow:auto;padding:4px 3px 7px;margin:10px -3px 0}
 .fit-weekdates button {background:transparent;color:var(--fit-ink);border:1px solid transparent;padding:3px 1px;text-align:center;font-size:.72rem;line-height:1.17}
-.fit-weekdates button[aria-current="date"] {border-color:var(--fit-hair);text-decoration:underline;text-underline-offset:3px}
+.fit-weekdates button[aria-current="date"] {border-color:var(--fit-hair);font-weight:700}
 .fit-weekdates button[aria-pressed="true"] {background:var(--fit-clay);color:white;border-color:var(--fit-clay)}
 .fit-weekdates b,.fit-weekdates span {display:block}
 .fit-weekdates b {font-size:1.05rem}
@@ -76,3 +76,18 @@
 @media(max-width:380px){.fit-weekdates{gap:0}.fit-week-controls{gap:4px}.fit-week .fit-week-controls .fit-week-context{flex-basis:7rem}}
 .fit-weekdates button:focus-visible{outline-offset:-2px}
 @media(max-width:360px){.fit-weekdates{margin-inline:-14px;padding-inline:0}}
+
+.fit-atelier-mast {display:grid;grid-template-columns:minmax(0,1fr) auto}
+.fit-atelier-mast .fit-month-trigger {justify-self:end}
+.fit-atelier-mast .fit-month-panel {grid-column:1 / -1;letter-spacing:normal;text-transform:none}
+.fit-landing-plan,.fit-saved-workouts {padding-top:12px;border-top:1px solid var(--fit-hair)}
+.fit-saved-workouts header {padding:0;margin:0;max-width:none;display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px 14px;align-items:center}
+.fit-saved-workouts >div {flex-wrap:wrap}
+.fit-saved-workouts h3,.fit-list[aria-label="Other records for this day"] h3 {margin:0;overflow-wrap:anywhere}
+.fit-plan-option {padding-block:14px;border-bottom:1px solid var(--fit-hair)}
+.fit-shell .fit-link:not([disabled]):hover {background:#f3e8dc}
+
+.fit-landing-plan[aria-label="Training programme"] {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;align-items:start}
+.fit-landing-plan .fit-actions {grid-column:1 / -1}
+.fit-shell .fit-plan-edit {display:grid;place-items:center;border-color:transparent;color:var(--fit-clay)}
+.fit-shell .fit-plan-edit:hover {background:#f3e8dc}

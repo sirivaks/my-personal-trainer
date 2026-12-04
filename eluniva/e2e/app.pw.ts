@@ -5,7 +5,7 @@ const { button, enter, tab, steps, meals, signOut, layout, upright, mealName, op
 
 async function observeSeededWeek(page: Page) {
   await tab(page, 'Fitness')
-  await button(page, 'Training calendar').click()
+  await button(page, 'View training week').click()
   await expect(page.getByRole('group',{name:'Choose a training day'}).getByRole('button')).toHaveCount(7)
 }
 
@@ -155,8 +155,7 @@ test('history corrections keep the same workout and preserve unknown values and 
   const stored = () => page.evaluate(() => JSON.parse(window.localStorage.getItem('eluniva:synthetic:data:v1:rowan') ?? '{}').workouts)
   const [original] = await stored()
   await tab(page, 'Fitness')
-  await button(page, 'View history').click()
-  await button(page, 'View record').click()
+  await button(page, 'View workout record').click()
   await button(page, 'Edit workout record').click()
   const movement = page.getByRole('group', {name: original.exercises[0].name})
   await expect(movement.getByLabel('Actual sets')).toHaveValue('3')
@@ -170,8 +169,7 @@ test('history corrections keep the same workout and preserve unknown values and 
   await expect(page.getByText('Workout record saved.', {exact:true})).toBeVisible()
   await page.reload()
   await tab(page, 'Fitness')
-  await button(page, 'View history').click()
-  await button(page, 'View record').click()
+  await button(page, 'View workout record').click()
   await expect(page.getByText(/4 sets · Reps not recorded · 0 kg/)).toBeVisible()
   expect(await stored()).toEqual([{...original,exercises:[{name:original.exercises[0].name,sets:4,reps:null,loadKg:0}]}])
 })
@@ -423,7 +421,7 @@ test('intentional rest stays distinct from a safety stop and leaves the seeded p
   expect(workouts[0]).toMatchObject({date:'2026-12-07',outcome:'recovery_chosen'});
   await page.reload();
   await tab(page,'Fitness');
-  await button(page,'Training calendar').click();
+  await button(page,'View training week').click();
   const trainingDays=page.getByRole('group',{name:'Choose a training day'});
   await expect(trainingDays.getByRole('button',{name:/recovery chosen/i})).toHaveCount(1);
   await expect(trainingDays.getByRole('button',{name:/stopped/i})).toHaveCount(0);
@@ -469,7 +467,7 @@ test('R03 Training Week opens scheduled, rest and no-plan dates directly',async(
   await page.goto('/');
   await enter(page,'Rowan');
   await tab(page,'Fitness');
-  await button(page,'Training calendar').click();
+  await button(page,'View training week').click();
   const strip=page.getByRole('group',{name:'Choose a training day'});
   const date=page.getByLabel('Journal date',{exact:true});
   await expect(strip.getByRole('button')).toHaveCount(7);
@@ -515,6 +513,8 @@ test('diary leads and planned choices never count as actual food',async({page})=
   const diary=page.getByRole('region',{name:'Meal journal for the selected day'});
   await expect(page.getByText('No meals logged for this day.')).toBeVisible();
   await page.getByText('Planned meals',{exact:true}).click();
+  await page.getByText('Set up planned meals',{exact:true}).click();
+  await page.getByText('Choose a meal idea',{exact:true}).click();
   await button(page,'Chana, rice and cucumber').click();
   await expect(page.getByText('No meals logged for this day.')).toBeVisible();
   expect(await diary.getByRole('article').count()).toBe(0);
@@ -554,10 +554,11 @@ test('R02 reviewed reusable programme resolves versioned workouts and rest acros
   await workout(page,false);
   const [prior]=await workoutRecords();
   await tab(page,'Fitness');
-  await button(page,'Activate programme').click();
+  await button(page,'Programme settings').click();
+  await button(page,'Review Studio Foundations').click();
   await button(page,'Cancel').click();
   expect(await activation()).toBeNull();
-  await button(page,'Activate programme').click();
+  await button(page,'Review Studio Foundations').click();
   await button(page,'Confirm activation').click();
   await expect(page.locator('main')).toContainText('Studio Foundations · Starts');
   const saved=await activation();
@@ -567,7 +568,7 @@ test('R02 reviewed reusable programme resolves versioned workouts and rest acros
   const choose=async (value:string)=>{
     await tab(page,'Home');
     await tab(page,'Fitness');
-    await button(page,'Training calendar').click();
+    await button(page,'View training week').click();
     await page.getByLabel('Open calendar picker',{exact:true}).click();
     await page.getByRole('group',{name:'Choose a calendar date'}).locator(`[data-date="${value}"]`).click();
     await expect(date).toHaveValue(value);
@@ -742,7 +743,7 @@ test('R03 DES-015 opens a keyboard navigable month calendar without changing jou
   await page.goto('/');
   await enter(page,'Rowan');
   await tab(page,'Fitness');
-  await button(page,'Training calendar').click();
+  await button(page,'View training week').click();
   const trigger=button(page,'Open calendar picker');
   const panel=page.getByRole('group',{name:'Choose a calendar date'});
   const day=(date:string)=>panel.locator(`[data-date="${date}"]`);

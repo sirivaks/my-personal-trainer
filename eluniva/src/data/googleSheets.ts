@@ -1,3 +1,5 @@
+import { projectProgrammeImport } from '../domain/programmeImport';
+import { isPlanKind, isPlanScope, PLAN_ID, REHEARSAL_TOKEN, type PlanKind, type PlanRows } from './sheetsPlanRehearsal';
 import { datedProgramme, syntheticActivation } from '../domain/programmes';
 import { demoDays, type Snapshot } from '../domain/models';
 import {
@@ -23,6 +25,8 @@ type Options = {
   fetch?: typeof fetch;
   /** Off by default; only for separately approved synthetic experiments. */
   writeEnabled?: boolean;
+  /** Fixture-only transport lives at a reserved invalid host. Not an OAuth capability. */
+  planRehearsalFetch?: typeof fetch;
 };
 type Decoded = ReturnType<typeof decodeSheets>;
 type TrackedLedger = { context: SheetsContext; ledger: Decoded };
@@ -36,6 +40,7 @@ export interface GoogleSheetsStore {
   activateProgramme(subject: string): Promise<SheetsSnapshot>;
   save<K extends SheetsMutationKind>(subject: string,kind: K,row: Snapshot[K][number]): Promise<void>;
   remove(subject: string,kind: SheetsMutationKind,id: string): Promise<void>;
+  saveRehearsalPlan<K extends PlanKind>(subject: string,kind: K,envelope: PlanRows[K]): Promise<void>;
   exportSnapshot(subject: string): Promise<ExportedSnapshot>;
 }
 
@@ -60,7 +65,7 @@ async function operationId(content: string) {
 }
 
 export function makeGoogleSheetsStore(options: Options): GoogleSheetsStore {
-  const transport = options.fetch ?? globalThis.fetch.bind(globalThis);
+  const transport = options.planRehearsalFetch ?? options.fetch ?? globalThis.fetch.bind(globalThis);
   const writeEnabled = options.writeEnabled === true;
   let tracked: TrackedLedger | null = null;
   let pending: Promise<unknown> = Promise.resolve();
@@ -78,6 +83,8 @@ export function makeGoogleSheetsStore(options: Options): GoogleSheetsStore {
         !context.accessToken || Array.from(context.accessToken).some(c=>c.charCodeAt(0)<=32) ||
         !/^[A-Za-z0-9_-]{1,128}$/.test(context.sheetId) || !Number.isFinite(context.expiresAt)) throw new SheetsError('session');
     assertActive(context);
+    if (options.planRehearsalFetch && (!isPlanScope(context) || context.accessToken !== REHEARSAL_TOKEN))
+      throw new SheetsError('session');
     return context;
   }
 
@@ -88,13 +95,13 @@ export function makeGoogleSheetsStore(options: Options): GoogleSheetsStore {
   async function request(context: SheetsContext,method: 'GET' | 'POST',body?: unknown): Promise<Response> {
     assertActive(context);
     const range = method === 'GET' ? title+'!A1:I'+(SHEETS_MAX_EVENTS+2) : title+'!A:I';
-    const url = 'https://sheets.googleapis.com/v4/spreadsheets/'+encodeURIComponent(context.sheetId)+'/values/'+encodeURIComponent(range)
+    const url = (options.planRehearsalFetch ? 'https://eluniva-fixtures.invalid' : 'https://sheets.googleapis.com') + '/v4/spreadsheets/'+encodeURIComponent(context.sheetId)+'/values/'+encodeURIComponent(range)
       +(method === 'GET' ? '?valueRenderOption=FORMULA' : ':append?valueInputOption=RAW&insertDataOption=INSERT_ROWS&includeValuesInResponse=false');
     let response: Response;
     try {
       response = await transport(url, {
         method, redirect:'error', credentials:'omit', cache:'no-store', signal:AbortSignal.any([context.signal,AbortSignal.timeout(15000)]),
-        headers:{ Authorization:'Bearer '+context.accessToken, ...(method==='POST'?{'Content-Type':'application/json'}:{}) },
+        headers:{ ...(options.planRehearsalFetch ? {} : {Authorization:'Bearer '+context.accessToken}), ...(method==='POST'?{'Content-Type':'application/json'}:{}) },
         ...(body === undefined ? {} : {body:JSON.stringify(body)}),
       });
     } catch {
@@ -126,7 +133,7 @@ export function makeGoogleSheetsStore(options: Options): GoogleSheetsStore {
       let json: { values?: unknown };
       try { json = JSON.parse(body); } catch { throw new SheetsError('schema'); }
       if (!json || typeof json !== 'object') throw new SheetsError('schema');
-      return decodeSheets(json.values,context.subject);
+      return decodeSheets(json.values,context.subject,options.planRehearsalFetch ? context : undefined);
     } catch (error) {
       clearTracked(context);
       if (error instanceof SheetsError) throw error;
@@ -149,10 +156,19 @@ export function makeGoogleSheetsStore(options: Options): GoogleSheetsStore {
     return snapshotCopy(ledger.snapshot);
   }
 
-  function assertChange(kind: SheetsMutationKind | 'programme',row: SheetsRow | null,old: SheetsRow | null | undefined,ledger: Decoded): void {
+  function assertChange(kind: SheetsMutationKind | 'programme' | PlanKind,row: SheetsRow | null,old: SheetsRow | null | undefined,ledger: Decoded): void {
     const {snapshot}=ledger;
+    if (kind==='importedProgramme') {
+      if (old || !row || snapshot.programme || snapshot.rehearsalPlans?.importedProgramme) throw new SheetsError('conflict');
+      const {programme,startDate} = (row as PlanRows['importedProgramme']).plan;
+      const occupied = new Set(snapshot.days.map(day=>day.date));
+      for (const event of ledger.events.values()) {
+        if ((event.kind==='workouts'||event.kind==='scheduled') && event.payload && 'date' in event.payload) occupied.add(event.payload.date);
+      }
+      if (projectProgrammeImport(programme,startDate).some(day=>occupied.has(day.date))) throw new SheetsError('conflict');
+    }
     if (kind==='programme') {
-      if (old || !row || snapshot.programme) throw new SheetsError('conflict');
+      if (old || !row || snapshot.programme || snapshot.rehearsalPlans?.importedProgramme) throw new SheetsError('conflict');
       const dates = new Set(snapshot.days.map(day=>day.date));
       for (const event of ledger.events.values()) {
         if ((event.kind==='workouts'||event.kind==='scheduled') && event.payload && 'date' in event.payload) dates.add(event.payload.date);
@@ -180,7 +196,7 @@ export function makeGoogleSheetsStore(options: Options): GoogleSheetsStore {
     }
   }
 
-  async function mutate(context: SheetsContext,kind: SheetsMutationKind | 'programme',id: string,row: SheetsRow | null): Promise<void> {
+  async function mutate(context: SheetsContext,kind: SheetsMutationKind | 'programme' | PlanKind,id: string,row: SheetsRow | null): Promise<void> {
     assertActive(context);
     if (invalidContexts.has(context)) throw new SheetsError('session');
     const baseline = tracked?.context === context ? tracked.ledger : null;
@@ -224,7 +240,7 @@ export function makeGoogleSheetsStore(options: Options): GoogleSheetsStore {
     tracked = {context,ledger:after};
   }
 
-  function enqueue(subject: string,kind: SheetsMutationKind | 'programme',id: string,row: SheetsRow | null): Promise<void> {
+  function enqueue(subject: string,kind: SheetsMutationKind | 'programme' | PlanKind,id: string,row: SheetsRow | null): Promise<void> {
     if (!writeEnabled) return Promise.reject(new SheetsError('read-only'));
     const context = current(subject);
     const job = pending.then(()=>mutate(context,kind,id,row));
@@ -245,14 +261,21 @@ export function makeGoogleSheetsStore(options: Options): GoogleSheetsStore {
       if (tracked?.context !== context) throw new SheetsError('session');
       return snapshotCopy(tracked.ledger.snapshot);
     },
+    saveRehearsalPlan:async(subject,kind,envelope) => {
+      if (!writeEnabled || !options.planRehearsalFetch) throw new SheetsError('read-only');
+      if (!isPlanKind(kind)) throw new SheetsError('schema');
+      const scope = current(subject);
+      const row = cleanSheetsRow(kind,envelope,scope);
+      await enqueue(subject,kind,PLAN_ID[kind],row);
+    },
     exportSnapshot:async subject => ({schemaVersion:1, exportedAt:new Date().toISOString(), records:snapshotCopy((await fetchLedger(current(subject))).snapshot)}),
     save:async (subject,kind,row) => {
-      if (!writeEnabled) throw new SheetsError('read-only');
+      if (!writeEnabled || isPlanKind(kind)) throw new SheetsError('read-only');
       const clean = cleanSheetsRow(kind,row);
       await enqueue(subject,kind,clean.id,clean);
     },
     remove:async (subject,kind,id) => {
-      if (!writeEnabled) throw new SheetsError('read-only');
+      if (!writeEnabled || isPlanKind(kind)) throw new SheetsError('read-only');
       await enqueue(subject,kind,sheetsEntityId(id),null);
     },
   };

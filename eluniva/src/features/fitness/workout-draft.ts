@@ -6,7 +6,7 @@ export type ExerciseDraft = {name:string;sets:string;reps:string;loadKg:string}
 export type SessionMovement = {id:string;name:string;target:string;cue:string}
 export type SessionPhase = 'warmup'|'main'|'cooldown'
 export type SessionDraft = {rest:boolean;load:string;step:number;phase:SessionPhase;states:Record<string,'done'|'skipped'>;actuals:Record<string,ExerciseDraft>;lastValidActuals?:Record<string,ExerciseDraft>;lastValidLoad?:string}
-export type SessionAnchor = {id:string;date:string;name:string;movements:SessionMovement[];guided:boolean}
+export type SessionAnchor = {id:string;date:string;name:string;movements:SessionMovement[];guided:boolean;importedOccurrenceId?:string}
 export type SavedWorkoutDraft = {version:1;anchor:SessionAnchor;session:SessionDraft;submission:WorkoutLog|null}
 type StoragePort = Pick<Storage,'getItem'|'setItem'|'removeItem'>
 
@@ -24,6 +24,7 @@ export function readWorkoutDraft(storage:StoragePort,key:string):SavedWorkoutDra
     if(!object(v)||v.version!==1||!object(v.anchor)||!object(v.session))return null
     const {anchor:a,session:s,submission}=v
     if(!id(a.id)||!str(a.date,10)||!validDay(a.date)||!str(a.name,100)||!a.name||typeof a.guided!=='boolean'||!Array.isArray(a.movements)||a.movements.length>24)return null
+    if(a.importedOccurrenceId!==undefined&&(!str(a.importedOccurrenceId,128)||!a.guided||!/^[a-z0-9-]+:r[0-9]+:\d{4}-\d{2}-\d{2}:\d{4}-\d{2}-\d{2}$/.test(a.importedOccurrenceId)||!a.importedOccurrenceId.endsWith(':'+a.date)))return null
     if(a.movements.some(m=>!object(m)||!str(m.id,60)||!str(m.name,100)||!str(m.target,200)||!str(m.cue,400)))return null
     const movements=a.movements
     const ids=new Set(movements.map(m=>m.id))

@@ -1,0 +1,68 @@
+import { expect, test } from '@playwright/test'
+import smoke from './app-smoke.cjs'
+
+const {button,enter,tab,reflow}=smoke
+
+test('configured Fitness displays the plan without activation and opens the month directly on mobile',async({page},testInfo)=>{
+  await page.goto('/')
+  await enter(page,'Rowan')
+  const read=()=>page.evaluate(()=>Object.entries(localStorage).filter(([key])=>key.startsWith('eluniva:synthetic:')))
+  const baseline=await read()
+  await tab(page,'Fitness')
+  const shell=page.locator('.fit-shell')
+  for(const [width,size] of [[320,100],[390,100],[320,200],[390,200]]){
+    await page.setViewportSize({width,height:820})
+    await page.evaluate(size=>{document.documentElement.style.fontSize=size+'%'},size)
+    await expect(shell.getByRole('heading',{name:'Lower body strength'})).toBeVisible()
+    await expect(shell.getByRole('button',{name:/activate|view history|browse|set up my plan|open collection/i})).toHaveCount(0)
+    await expect(shell.getByRole('heading',{name:/training history|exercise library/i})).toHaveCount(0)
+    const calendar=button(page,'Training calendar')
+    await expect(calendar).toHaveAttribute('aria-expanded','false')
+    const box=await calendar.boundingBox()
+    expect(box?.width).toBeGreaterThanOrEqual(44)
+    expect(box?.height).toBeGreaterThanOrEqual(44)
+    expect(await shell.locator('button').evaluateAll(buttons=>buttons.some(control=>getComputedStyle(control).textDecorationLine.includes('underline')))).toBe(false)
+    if(size===100)await shell.screenshot({path:testInfo.outputPath(`fitness-${width}.png`)})
+    await calendar.press('Enter')
+    const picker=page.getByRole('group',{name:'Choose a calendar date'})
+    await expect(picker.getByRole('heading',{name:'December 2026'})).toBeVisible()
+    await expect(picker.locator('[data-date="2026-12-07"]')).toBeFocused()
+    await reflow(page,width)
+    await page.keyboard.press('Escape')
+    await expect(calendar).toBeFocused()
+  }
+  await expect.poll(read).toEqual(baseline)
+  await button(page,'Training calendar').click()
+  await page.getByRole('button',{name:/Tuesday, 8 December 2026, Rest/}).click()
+  await expect(shell.getByRole('heading',{name:'Rest and recovery.'})).toBeVisible()
+  await expect(button(page,'Begin workout')).toHaveCount(0)
+  await button(page,'Back to week').click()
+  await expect(shell.getByRole('group',{name:'Choose a training day'})).toBeVisible()
+})
+
+test('Fitness onboarding leaves setup optional and saved workouts editable without a plan',async({page})=>{
+  await page.addInitScript(()=>localStorage.setItem('eluniva:synthetic:data:v1:rowan',JSON.stringify({
+    days:[],workouts:[],steps:[],meals:[],custom:[],
+  })))
+  await page.goto('/')
+  await enter(page,'Rowan')
+  await tab(page,'Fitness')
+  const shell=page.locator('.fit-shell')
+  await expect(shell.getByRole('heading',{name:'Find your starting point.'})).toBeVisible()
+  await expect(shell.getByRole('button',{name:'Set up my plan'})).toBeVisible()
+  await expect(shell.getByRole('button',{name:'Create workout'})).toBeVisible()
+  await button(page,'Set up my plan').click()
+  await expect(shell.getByRole('heading',{name:'Set up your plan'})).toBeVisible()
+  await button(page,'Back to Fitness').click()
+  await button(page,'Create workout').click()
+  await page.getByLabel('Workout name').fill('Fictional routine')
+  await button(page,'Add exercise').click()
+  await button(page,'Save workout').click()
+  await expect(shell.getByRole('heading',{name:'Fictional routine'})).toBeVisible()
+  await button(page,'Back to Fitness').click()
+  await expect(shell.getByRole('region',{name:'My workouts'}).getByText('Fictional routine')).toBeVisible()
+  await button(page,'Edit workout').click()
+  await expect(page.getByLabel('Workout name')).toHaveValue('Fictional routine')
+  await expect(shell.getByRole('button',{name:'Remove Chair squat',exact:true})).toBeVisible()
+  await expect.poll(()=>page.evaluate(()=>localStorage.getItem('eluniva:synthetic:programme:v1:rowan'))).toBeNull()
+})

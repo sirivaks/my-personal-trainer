@@ -35,8 +35,9 @@ export function validateMealRotationPlan(value: unknown): MealRotationPlan {
   const p = record(value, ['rotation', 'swaps']);
   const r = record(p.rotation, ['recipes', 'menus', 'week']);
   const recipes = list(r.recipes, MAX_ROTATION_RECIPES).map(value => {
-    const item = record(value, ['id', 'name', 'method']);
-    return { id: boundedText(item.id, 48), name: boundedText(item.name, 80), method: boundedText(item.method, 800) };
+    const item = record(value, ['id', 'name', 'method'], ['portion']);
+    return { id: boundedText(item.id, 48), name: boundedText(item.name, 80), method: boundedText(item.method, 800),
+      ...(Object.hasOwn(item, 'portion') ? { portion: boundedText(item.portion, 60) } : {}) };
   });
   const menus = list(r.menus, MAX_ROTATION_MENUS).map(value => {
     const item = record(value, ['id', 'name', 'meals']);

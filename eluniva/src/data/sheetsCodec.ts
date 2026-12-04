@@ -1,3 +1,5 @@
+import { projectProgrammeImport } from '../domain/programmeImport';
+import { isPlanKind, planEnvelope, withinSheetsPayload, type PlanRows, type PlanScope } from './sheetsPlanRehearsal';
 import { WORKOUT_ACTUAL_MAX } from '../domain/workoutActuals';
 import { normalizeNutrientDetails, NUTRIENT_LIMITS } from '../domain/nutrition';
 import { MEAL_SLOTS, type MealSlot, type Snapshot } from '../domain/models';
@@ -6,15 +8,15 @@ import { datedProgramme, readProgrammeActivation, withProgrammeDays, type Progra
 
 export const SHEETS_PROGRAMME_ID = 'active-programme';
 type ProgrammeRow = ProgrammeActivation & { id: typeof SHEETS_PROGRAMME_ID };
-export type SheetsSnapshot = Snapshot & { programme?: ProgrammeActivation };
-type RowsByKind = { [K in keyof Snapshot]: Snapshot[K][number] } & { programme: ProgrammeRow };
+export type SheetsSnapshot = Snapshot & { programme?: ProgrammeActivation; rehearsalPlans?: Partial<PlanRows> };
+type RowsByKind = { [K in keyof Snapshot]: Snapshot[K][number] } & { programme: ProgrammeRow } & PlanRows;
 
 export const SHEETS_TAB = 'Eluniva_v1';
 export const SHEETS_HEADER = ['schema_version', 'operation_id', 'subject', 'kind', 'entity_id', 'base_version', 'action', 'timestamp', 'payload'] as const;
 export const SHEETS_MAX_EVENTS = 5000;
 export const SHEETS_VERSION = 1;
 export type SheetsKind = keyof RowsByKind;
-export type SheetsMutationKind = Exclude<SheetsKind, 'days' | 'programme'>;
+export type SheetsMutationKind = Exclude<SheetsKind, 'days' | 'programme' | keyof PlanRows>;
 export type SheetsRow = RowsByKind[SheetsKind];
 type Event = { op: string; kind: SheetsKind; id: string; base: number; action: 'save' | 'delete'; payload: SheetsRow | null };
 type Entry = { revision: number; row: SheetsRow | null; op: string };
@@ -35,7 +37,7 @@ export class SheetsError extends Error {
 }
 const invalid = (): never => { throw new SheetsError('schema'); };
 const conflict = (): never => { throw new SheetsError('conflict'); };
-const allKinds: SheetsKind[] = ['days', 'workouts', 'meals', 'steps', 'custom', 'scheduled', 'programme'];
+const allKinds: SheetsKind[] = ['days', 'workouts', 'meals', 'steps', 'custom', 'scheduled', 'programme', 'importedProgramme', 'nutritionPlan'];
 const isKind = (v: unknown): v is SheetsKind => typeof v === 'string' && allKinds.some(k => k === v);
 const isRecord = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
 const text = (v: unknown, max = 120): string => typeof v === 'string' && v.length <= max && !!v.trim() && !Array.from(v).some(c=>c.charCodeAt(0)<32) ? v : invalid();
@@ -65,11 +67,17 @@ const exercise = (v: unknown) => {
   if (!isRecord(v)) return invalid();
   return { name: text(v.name), sets: maybeAmount(v.sets,WORKOUT_ACTUAL_MAX.sets,true), reps: maybeAmount(v.reps,WORKOUT_ACTUAL_MAX.reps,true), loadKg: maybeAmount(v.loadKg,WORKOUT_ACTUAL_MAX.loadKg) };
 };
-export function cleanSheetsRow<K extends SheetsKind>(kind: K, raw: unknown): RowsByKind[K] {
+export function cleanSheetsRow<K extends SheetsKind>(kind: K, raw: unknown,scope?:PlanScope): RowsByKind[K] {
   if (!isRecord(raw)) return invalid();
   const id = kind === 'days' ? '' : stableId(raw.id);
   let row: SheetsRow;
   switch (kind) {
+    case 'importedProgramme':
+    case 'nutritionPlan': {
+      if (!scope) return invalid();
+      try { row = planEnvelope(kind,scope,raw); } catch { return invalid(); }
+      break;
+    }
     case 'programme': {
       if (id !== SHEETS_PROGRAMME_ID) return invalid();
       try { row = { id, ...readProgrammeActivation(raw) }; } catch { return invalid(); }
@@ -96,7 +104,7 @@ export const entryKey = (kind: SheetsKind, id: string): string => kind + ':' + i
 export const sameSheetsRow = (a: unknown,b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
 export const sheetsEntityId = (id: unknown): string => stableId(id);
 
-function parseEvent(values: unknown, subject: string): Event {
+function parseEvent(values: unknown, subject: string, scope?:PlanScope): Event {
   if (!Array.isArray(values) || values.length < 8 || values.length > SHEETS_HEADER.length) return invalid();
   const [version, op, owner, kind, key, rawBase, action, time, payload] = values;
   if (version !== SHEETS_VERSION && version !== String(SHEETS_VERSION)) return invalid();
@@ -105,14 +113,15 @@ function parseEvent(values: unknown, subject: string): Event {
   if (typeof base !== 'number' || !Number.isSafeInteger(base) || base < 0 || base >= SHEETS_MAX_EVENTS) return invalid();
   stamp(time);
   const id = kind === 'days' ? sheetsDate(key) : stableId(key);
+  if (isPlanKind(kind) && (!scope || scope.subject !== subject || action !== 'save')) return invalid();
   if (action === 'delete') {
     if (payload !== undefined && payload !== '' && payload !== 'null') return invalid();
     return { op:stableId(op),kind,id,base,action,payload:null };
   }
-  if (typeof payload !== 'string' || payload.length > 20000 || !payload.startsWith('{')) return invalid();
+  if (typeof payload !== 'string' || (isPlanKind(kind) ? !withinSheetsPayload(payload) : payload.length > 20000) || !payload.startsWith('{')) return invalid();
   let json: unknown;
   try { json = JSON.parse(payload); } catch { return invalid(); }
-  const row = cleanSheetsRow(kind,json);
+  const row = cleanSheetsRow(kind,json,scope);
   if (('id' in row ? row.id : row.date) !== id) return invalid();
   return { op:stableId(op),kind,id,base,action,payload:row };
 }
@@ -124,6 +133,8 @@ function collect(entries: Map<string, Entry>): SheetsSnapshot {
     const kind = key.slice(0,key.indexOf(':'));
     if (!row) continue;
     if (kind === 'programme') snapshot.programme = readProgrammeActivation(row);
+    else if (kind === 'importedProgramme') (snapshot.rehearsalPlans ??= {}).importedProgramme = row as PlanRows['importedProgramme'];
+    else if (kind === 'nutritionPlan') (snapshot.rehearsalPlans ??= {}).nutritionPlan = row as PlanRows['nutritionPlan'];
     else (snapshot[kind as keyof Snapshot] as SheetsRow[]).push(row);
   }
   snapshot.days = withProgrammeDays(snapshot.days,snapshot.programme);
@@ -131,7 +142,7 @@ function collect(entries: Map<string, Entry>): SheetsSnapshot {
   return snapshot;
 }
 
-export function decodeSheets(values: unknown, subject: string) {
+export function decodeSheets(values: unknown, subject: string, scope?:PlanScope) {
   if (!Array.isArray(values) || !validSheetsSubject(subject) || values.length < 1 || values.length > SHEETS_MAX_EVENTS + 1) return invalid();
   if (!Array.isArray(values[0]) || values[0].length !== SHEETS_HEADER.length || SHEETS_HEADER.some((h,i)=>values[0][i] !== h)) return invalid();
   const events = new Map<string, Event>(), entries = new Map<string, Entry>();
@@ -139,7 +150,7 @@ export function decodeSheets(values: unknown, subject: string) {
   const recordedWorkoutDates = new Set<string>();
   let activationDates: Set<string> | undefined;
   for (const physical of values.slice(1)) {
-    const event = parseEvent(physical, subject);
+    const event = parseEvent(physical, subject, scope);
     const duplicate = events.get(event.op);
     if (duplicate) {
       if (!sameSheetsRow(event,duplicate)) return conflict();
@@ -149,8 +160,14 @@ export function decodeSheets(values: unknown, subject: string) {
     const prior = entries.get(key);
     if (event.base !== (prior?.revision ?? 0) || (event.action === 'delete' && !prior?.row)) return conflict();
     if (prior?.row && event.payload && 'date' in prior.row && 'date' in event.payload && prior.row.date !== event.payload.date) return conflict();
+    if (event.kind==='importedProgramme') {
+      if (activationDates || !event.payload || prior) return conflict();
+      const {programme,startDate} = (event.payload as PlanRows['importedProgramme']).plan;
+      activationDates = new Set(projectProgrammeImport(programme,startDate).map(day=>day.date));
+      if ([...activationDates].some(date=>recordedWorkoutDates.has(date) || entries.get(entryKey('days',date))?.row)) return conflict();
+    }
     if (event.kind==='programme') {
-      if (!event.payload || prior) return conflict();
+      if (!event.payload || prior || activationDates) return conflict();
       activationDates = new Set(datedProgramme(event.payload as ProgrammeRow).map(day=>day.date));
       if ([...activationDates].some(date=>recordedWorkoutDates.has(date))) return conflict();
       for (const [existing,entry] of entries) if (existing.startsWith('days:') && entry.row &&

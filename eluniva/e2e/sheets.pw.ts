@@ -390,7 +390,8 @@ test('@writes a new browser restores one fixed programme from the same owner-onl
  await connect(page).click();
  await create(page).click();
  await page.getByRole('navigation').getByRole('button',{name:'Fitness',exact:true}).click();
- await act(page,'Activate programme').click();
+ await act(page,'Programme settings').click();
+ await act(page,'Review Studio Foundations').click();
  await act(page,'Confirm activation').click();
  await expect(page.getByRole('region',{name:'Training programme'})).toContainText(/Studio Foundations · Starts/);
  expect(mock.appendRows).toHaveLength(1);

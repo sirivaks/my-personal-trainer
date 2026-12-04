@@ -28,6 +28,7 @@ function focusDay(panel: HTMLDivElement | null, day: string) {
 }
 
 type Props = {
+  triggerLabel?: string
   week: string
   selected: string
   today: string
@@ -37,7 +38,7 @@ type Props = {
   onCurrentWeek: () => void
 }
 
-export function MonthPicker({ week, selected, today, disabled, status, onSelect, onCurrentWeek }: Props) {
+export function MonthPicker({ triggerLabel = 'Open calendar picker', week, selected, today, disabled, status, onSelect, onCurrentWeek }: Props) {
   const id = useId()
   const trigger = useRef<HTMLButtonElement>(null)
   const panel = useRef<HTMLDivElement>(null)
@@ -81,7 +82,7 @@ export function MonthPicker({ week, selected, today, disabled, status, onSelect,
   }
 
   return <>
-    <button ref={trigger} type="button" className="fit-small fit-month-trigger" aria-label="Open calendar picker"
+    <button ref={trigger} type="button" className="fit-small fit-month-trigger" aria-label={triggerLabel}
       aria-expanded={open} aria-controls={open ? id : undefined} disabled={disabled}
       onClick={() => {
         if (open) { close(); return }
@@ -110,7 +111,7 @@ export function MonthPicker({ week, selected, today, disabled, status, onSelect,
           return <button type="button" key={day} data-date={day} tabIndex={day === active ? 0 : -1}
             aria-current={day === today ? 'date' : undefined} aria-pressed={day === selected}
             aria-label={`${dayName.format(asDate(day))}, ${state}${day === today ? ', today' : ''}`}
-            disabled={disabled} onKeyDown={event => handleKey(event, day)} onClick={() => onSelect(day)}>
+            disabled={disabled} onKeyDown={event => handleKey(event, day)} onClick={() => { setOpen(false); onSelect(day) }}>
             <b>{index + 1}</b><span aria-hidden="true">{trainingDayMark(state)}</span>
           </button>
         })}
