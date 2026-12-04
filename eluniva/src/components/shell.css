@@ -28,7 +28,9 @@
 .el-bottom-nav-icon svg{inline-size:23px;block-size:23px}
 .el-bottom-nav-label{max-inline-size:100%;position:relative;white-space:nowrap}
 .el-bottom-nav .row button[aria-current="page"]{color:var(--el-clay);text-decoration:none}
-.el-bottom-nav button[aria-current="page"] .el-bottom-nav-label::after{content:"";position:absolute;inset-inline:25%;inset-block-end:-.1em;border-block-end:1px solid currentColor}
+.el-bottom-nav .row button[aria-current="page"] .el-bottom-nav-icon{background:#f0e4d7;border-radius:8px;box-shadow:0 0 0 4px #f0e4d7}
+.el-bottom-nav .row button[aria-current="page"] .el-bottom-nav-label{font-weight:700}
+.el-journal-shell:has(.fit-atelier-mast,.fit-week)>.el-compact-header .el-date-actions{display:none}
 .el-bottom-nav button:focus-visible{outline-offset:-3px}
 .el-journal-shell{--el-nav-height:calc(6rem + var(--el-safe-bottom,env(safe-area-inset-bottom,0px)))}
 .el-journal-shell > :is(header,main){

@@ -1,13 +1,14 @@
 import { useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import {
   ROTATION_WEEKDAYS, createMealRotation, resolveMealRotationDay, swapPlannedMeal,
-  type PlannedNutrition, type Recipe, type RotationDay,
+  type Recipe, type RotationDay,
 } from '../../domain/mealRotation';
 import { MEAL_SLOTS, type MealSlot } from '../../domain/models';
 import {
   deleteRotationRecipe, MAX_ROTATION_MENUS, MAX_ROTATION_RECIPES, putRotationRecipe, readLocalMealRotation,
   writeLocalMealRotation, type MealRotationPlan, type RotationRead,
 } from '../../data/localMealRotation';
+import { DAILY_MENU_SLOTS, DailyMenuRow, PlannedNutrients, dailyMealLabel as mealLabel } from './DailyMenuRow';
 import './planned-menu.css';
 
 const flexible: RotationDay = { kind: 'flexible' };
@@ -17,9 +18,10 @@ const example = createMealRotation({
     { id: 'fruit-oats', name: 'Fruit and oats', portion: '1 bowl', method: 'Stir cooked oats with chopped fruit.', nutrition: { calories: 290, protein: 8, carbs: 48, fat: 7, fibre: 6, source: 'Fictional recipe fixture' } },
     { id: 'carrot-soup', name: 'Carrot soup', portion: '1 cup', method: 'Simmer carrots until tender, then blend.', nutrition: { calories: 160, protein: 4, carbs: 24, fat: 5, fibre: 5, source: 'Fictional recipe fixture' } },
     { id: 'bean-wrap', name: 'Bean and cucumber wrap', portion: '1 wrap', method: 'Fold cooked beans and cucumber into a wrap.', nutrition: { calories: 330, protein: 13, carbs: 52, fat: 8, fibre: 9, source: 'Fictional recipe fixture' } },
+    { id: 'herbed-chickpeas', name: 'Herbed chickpeas', portion: '½ cup', method: 'Toss cooked chickpeas with chopped herbs and lemon.', nutrition: { calories: 145, protein: 7, carbs: 21, fat: 3, fibre: 5, source: 'Fictional recipe fixture' } },
   ],
   menus: [
-    { id: 'garden', name: 'Garden menu', meals: { lunch: 'carrot-soup', dinner: 'bean-wrap' } },
+    { id: 'garden', name: 'Garden menu', meals: { breakfast: 'fruit-oats', lunch: 'carrot-soup', snack: 'herbed-chickpeas', dinner: 'bean-wrap' } },
     { id: 'pantry', name: 'Pantry menu', meals: { breakfast: 'fruit-oats', lunch: 'bean-wrap' } },
   ],
   week: {
@@ -33,24 +35,13 @@ const getLocalPlan = (owner: string): RotationRead | null => {
   try { return readLocalMealRotation(window.localStorage, owner); } catch { return null; }
 };
 
-const mealLabel: Record<MealSlot, string> = { breakfast: 'Breakfast', lunch: 'Lunch', dinner: 'Dinner', snack: 'Snacks' };
 const dayLabel = new Intl.DateTimeFormat('en-GB', { dateStyle: 'long', timeZone: 'UTC' });
-
-const nutrientFields = [
-  ['calories', 'Energy', 'kcal'], ['protein', 'Protein', 'g'], ['carbs', 'Carbs', 'g'], ['fat', 'Fat', 'g'], ['fibre', 'Fibre', 'g'],
-] as const;
-function PlannedNutrients({ values }: { values: PlannedNutrition }) {
-  return <>
-    <dl className="meal-plan-nutrients">{nutrientFields.map(([key, label, unit]) => values[key] === undefined ? null :
-      <div key={key}><dt>{label}</dt><dd>{values[key]} {unit}</dd></div>)}</dl>
-    <p className="meal-plan-source">Source: {values.source}</p>
-  </>;
-}
 
 export type RehearsalRotation = { plan: MealRotationPlan|null; save: (previous:MealRotationPlan|null,next:MealRotationPlan)=>Promise<MealRotationPlan> };
 
-export function MealRotationPreview({ date, owner, fallback, onDraft, actionsDisabled = false, rehearsal }: {
+export function MealRotationPreview({ date, owner, fallback, onDraft, actionsDisabled = false, rehearsal, manage = false, onManage, onSetupDone }: {
   date: string; owner: string; fallback?: ReactNode; actionsDisabled?: boolean; rehearsal?: RehearsalRotation;
+  manage?: boolean; onManage: () => void; onSetupDone: () => void;
   onDraft: (slot: MealSlot, recipe: Recipe, origin: HTMLButtonElement) => void;
 }) {
   const pickerId = useId();
@@ -58,7 +49,6 @@ export function MealRotationPreview({ date, owner, fallback, onDraft, actionsDis
   const dayHeading = useRef<HTMLHeadingElement>(null);
   const slotButton = useRef<HTMLButtonElement | null>(null);
   const slotDisclosures = useRef<Partial<Record<MealSlot, HTMLElement>>>({});
-  const unplannedSummary = useRef<HTMLElement>(null);
   const [swap, setSwap] = useState<{ date: string; slot: MealSlot } | null>(null);
   if (swap && swap.date !== date) setSwap(null);
   const activeSlot = swap?.date === date ? swap.slot : null;
@@ -75,7 +65,9 @@ export function MealRotationPreview({ date, owner, fallback, onDraft, actionsDis
   const [error, setError] = useState('');
   const [status, setStatus] = useState('');
   const writing = useRef(false);
-  const configured = saved?.plan;
+  // The local Rowan demo can be explored immediately. The sample is never written on view.
+  // A verified saved rotation always wins, and other accounts/rehearsals still start empty.
+  const configured: MealRotationPlan | null = saved?.plan ?? (saved && owner === 'rowan' && !rehearsal ? { rotation: example, swaps: [] } : null);
   const rotation = configured?.rotation;
   const swaps = configured?.swaps ?? [];
   const plan = rotation ? resolveMealRotationDay(rotation, date, swaps) : null;
@@ -103,6 +95,7 @@ export function MealRotationPreview({ date, owner, fallback, onDraft, actionsDis
 
   const load = () => void persist(() => ({ rotation: example, swaps: [], ...(rehearsal?{targets:{calories:1975,protein:91,carbs:215,fat:60,fibre:31,source:'Fictional QA plan'}}:{}) }), () => {
     setWeek(example.week);
+    onSetupDone();
     requestAnimationFrame(() => dayHeading.current?.focus());
   });
   function editMenu(selected: string) {
@@ -117,17 +110,14 @@ export function MealRotationPreview({ date, owner, fallback, onDraft, actionsDis
     const returnTo = slotButton.current;
     requestAnimationFrame(() => {
       if (returnTo?.isConnected) returnTo.focus();
-      else (slot && slotDisclosures.current[slot] || unplannedSummary.current || dayHeading.current)?.focus();
+      else (slot && slotDisclosures.current[slot] || dayHeading.current)?.focus();
     });
   }
-  const filledSlots = MEAL_SLOTS.filter(slot => plan?.meals[slot]);
-  const emptySlots = MEAL_SLOTS.filter(slot => !plan?.meals[slot]);
   function renderSlot(slot: MealSlot) {
     if (!plan || !rotation || !configured) return null;
     const recipe = plan.meals[slot];
     const changed = swaps.some(value => value.date === date && value.slot === slot);
     const canChoose = rotation.recipes.some(value => value.id !== recipe?.id);
-    const calories = recipe?.nutrition?.calories;
     const options = <>
       <div className="row meal-plan-actions">
         {canChoose && <button type="button" className="secondary" disabled={pending || actionsDisabled}
@@ -167,61 +157,36 @@ export function MealRotationPreview({ date, owner, fallback, onDraft, actionsDis
         </fieldset>
       </form>}
     </>;
-    return <section className={'meal-plan-slot' + (recipe ? ' meal-plan-filled' : ' meal-plan-empty')} key={date + ':' + slot} aria-label={mealLabel[slot]}>
-      <h4>{mealLabel[slot]}</h4>
-      <p className="meal-plan-recipe-name">{recipe?.name ?? 'Nothing planned'}</p>
-      {recipe && <div className="meal-plan-portion">
-        <p>{recipe.portion ? <>Portion: <strong>{recipe.portion}</strong></> : 'Portion not listed'}</p>
-        {calories !== undefined && <p className="meal-plan-energy"><strong>{calories} kcal</strong> planned</p>}
-      </div>}
-      {changed && <p className="meal-plan-date">Changed for this date</p>}
-      {recipe ? <details className="meal-plan-recipe-details"><summary ref={element => {
-        if (element) slotDisclosures.current[slot] = element;
-        else delete slotDisclosures.current[slot];
-      }}>Recipe and options</summary>
-        <p>{recipe.method}</p>
-        {recipe.nutrition ? <><h5>Nutrition for the listed portion</h5><PlannedNutrients values={recipe.nutrition} /></>
-          : <p className="meal-plan-source">Nutrition not listed.</p>}
-        {options}
-      </details> : options}
-    </section>;
+    return <DailyMenuRow slot={slot} recipe={recipe} changed={changed} key={date + ':' + slot} summaryRef={element => {
+      if (element) slotDisclosures.current[slot] = element;
+      else delete slotDisclosures.current[slot];
+    }}>{(canChoose || changed || recipe) ? options : undefined}</DailyMenuRow>;
   }
   return <div className="meal-rotation-trial">
     {!saved && <p role="alert">The meal plan could not be read safely. No changes were made.</p>}
     {!!error && <p role="alert">{error}</p>}
     <p className="meal-plan-feedback" role="status">{status}</p>
-    {saved && (!configured || !rotation || !plan ? <>
-      <p>No menu has been set for {dayLabel.format(new Date(date + 'T12:00Z'))}.</p>
-      <details key="setup" className="meal-plan-settings">
-        <summary>Set up planned meals</summary>
+    {saved && (!configured || !rotation || !plan ? (manage
+      ? <section className="meal-plan-settings" aria-label="Set up planned meals">
         <p>Use fictional entries only. {rehearsal?'This setup uses a simulated private workbook.':'This plan stays in this browser.'}</p>
-        <button disabled={pending || actionsDisabled} type="button" className="secondary" onClick={load}>Load fictional rotation</button>
+        <button disabled={pending || actionsDisabled} type="button" onClick={load}>Load fictional rotation</button>
         {fallback}
-      </details>
-    </> : <>
+      </section>
+      : <div className="my-menu-empty"><p>No menu has been set for this day.</p>
+        <button type="button" onClick={onManage}>Set up planned meals</button>
+      </div>) : !manage ? <>
       <section aria-label="Menu for the selected day" className="meal-plan-day">
-        <header className="meal-plan-title">
-          <p className="meal-plan-kicker">Daily menu</p>
-          <h3 ref={dayHeading} tabIndex={-1}>{plan.weekday}: {plan.menu?.name ?? 'Flexible day'}</h3>
-          <p className="meal-plan-date"><time dateTime={date}>{dayLabel.format(new Date(date + 'T12:00Z'))}</time></p>
-        </header>
-        {plan.day.kind === 'flexible' && <p>Choose a recipe for any slot you’d like to plan.</p>}
+        <h2 className="my-menu-context" ref={dayHeading} tabIndex={-1}>{plan.menu?.name ?? 'Flexible day'}</h2>
+        {DAILY_MENU_SLOTS.map(renderSlot)}
         {configured.targets && <details className="meal-plan-targets">
           <summary>Planned nutrition targets</summary>
           <PlannedNutrients values={configured.targets} />
         </details>}
-        {plan.day.kind === 'flexible' || !filledSlots.length
-          ? MEAL_SLOTS.map(renderSlot)
-          : <>{filledSlots.map(renderSlot)}
-            {emptySlots.length > 0 && <details className="meal-plan-unplanned" key={date}>
-              <summary ref={unplannedSummary}>{emptySlots.length === 1 ? 'Unplanned meal' : 'Unplanned meals'} <span>({emptySlots.length})</span></summary>
-              <div>{emptySlots.map(renderSlot)}</div>
-            </details>}
-          </>}
       </section>
-      <details key="edit" className="meal-plan-settings">
-        <summary>Edit meal plan</summary>
-        <p>Use fictional entries only. Changes to the rotation affect the menu, not the diary.</p>
+      <button className="secondary my-menu-manage" type="button" onClick={onManage}>Manage meal plan</button>
+    </> :
+      <section className="meal-plan-settings" aria-label="Meal plan settings">
+        <p>Changes to the rotation affect the menu, not the diary.</p>
         <details>
           <summary>Choose a menu for each weekday</summary>
           <form onSubmit={event => {
@@ -305,7 +270,6 @@ export function MealRotationPreview({ date, owner, fallback, onDraft, actionsDis
             </fieldset>
           </form>
         </details>
-      </details>
-    </>)}
+      </section>)}
   </div>;
 }

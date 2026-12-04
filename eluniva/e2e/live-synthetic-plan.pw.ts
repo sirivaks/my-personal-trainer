@@ -95,7 +95,7 @@ const connect=async(p:Page)=>{await p.goto('/');await button(p,'Connect Google')
 const create=(p:Page)=>button(p,'Create fictional plan workbook');
 async function readOnlyJourney(p:Page) {
  await expect(p.getByRole('heading',{name:'Lantern circuit',exact:true})).toBeVisible();
- await expect(p.getByRole('link',{name:/Orchard QA menu.*View Nutrition diary/})).toContainText('Fictional grain bowl');
+ await expect(p.getByRole('link',{name:/Orchard QA menu.*View daily menu/})).toContainText('Fictional grain bowl');
  await nav(p,'Fitness').click();
  await expect(p.getByRole('region',{name:'Training programme'})).toContainText('Lantern QA programme');
  await expect(p.locator('input[type=file]')).toHaveCount(0);

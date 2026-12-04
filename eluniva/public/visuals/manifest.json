@@ -296,6 +296,188 @@
           "bytes": 21566
         }
       }
+    },
+    "food-my-menu": {
+      "id": "food-my-menu",
+      "category": "nutrition-editorial-menu",
+      "version": 1,
+      "orientation": "landscape",
+      "aspectRatio": "16:9",
+      "focus": {
+        "x": 0.5,
+        "y": 0.49,
+        "cssObjectPosition": "50% 49%"
+      },
+      "usage": "Decorative daily-menu inspiration only; not consumption or nutrition evidence.",
+      "decorative": true,
+      "alt": "",
+      "descriptiveAlt": "Dal and rice in warm earthenware beside pale linen in window light.",
+      "fallbackColor": "#F5EEE5",
+      "provenance": {
+        "source": "OpenAI image generation; wide adaptation of Eluniva’s existing contextual still life.",
+        "referenceAssets": [
+          "food-planned"
+        ],
+        "license": "No external stock asset; output use subject to applicable OpenAI terms."
+      },
+      "variants": {
+        "480": {
+          "path": "images/food-my-menu-480.webp",
+          "width": 480,
+          "height": 270,
+          "bytes": 21336
+        },
+        "960": {
+          "path": "images/food-my-menu-960.webp",
+          "width": 960,
+          "height": 540,
+          "bytes": 84972
+        }
+      }
+    },
+    "recipe-fruit-oats": {
+      "id": "recipe-fruit-oats",
+      "category": "nutrition-fictional-recipe",
+      "version": 1,
+      "orientation": "landscape",
+      "aspectRatio": "16:9",
+      "focus": {
+        "x": 0.5,
+        "y": 0.5,
+        "cssObjectPosition": "50% 50%"
+      },
+      "usage": "Only in matching bundled fictional recipe details; decorative, not evidence of a portion, nutrients, or consumption.",
+      "decorative": true,
+      "alt": "",
+      "descriptiveAlt": "Fruit and oats in ivory ceramic.",
+      "fallbackColor": "#F5EEE5",
+      "provenance": {
+        "source": "Original OpenAI editorial food image generation for Eluniva.",
+        "referenceAssets": [],
+        "license": "No external stock asset; output use subject to applicable OpenAI terms."
+      },
+      "variants": {
+        "480": {
+          "path": "images/recipe-fruit-oats-480.webp",
+          "width": 480,
+          "height": 270,
+          "bytes": 18366
+        },
+        "960": {
+          "path": "images/recipe-fruit-oats-960.webp",
+          "width": 960,
+          "height": 540,
+          "bytes": 75724
+        }
+      }
+    },
+    "recipe-carrot-soup": {
+      "id": "recipe-carrot-soup",
+      "category": "nutrition-fictional-recipe",
+      "version": 1,
+      "orientation": "landscape",
+      "aspectRatio": "16:9",
+      "focus": {
+        "x": 0.5,
+        "y": 0.5,
+        "cssObjectPosition": "50% 50%"
+      },
+      "usage": "Only in matching bundled fictional recipe details; decorative, not evidence of a portion, nutrients, or consumption.",
+      "decorative": true,
+      "alt": "",
+      "descriptiveAlt": "Carrot soup in an ivory ceramic bowl.",
+      "fallbackColor": "#F5EEE5",
+      "provenance": {
+        "source": "Original OpenAI editorial food image generation for Eluniva.",
+        "referenceAssets": [],
+        "license": "No external stock asset; output use subject to applicable OpenAI terms."
+      },
+      "variants": {
+        "480": {
+          "path": "images/recipe-carrot-soup-480.webp",
+          "width": 480,
+          "height": 270,
+          "bytes": 15204
+        },
+        "960": {
+          "path": "images/recipe-carrot-soup-960.webp",
+          "width": 960,
+          "height": 540,
+          "bytes": 61932
+        }
+      }
+    },
+    "recipe-herbed-chickpeas": {
+      "id": "recipe-herbed-chickpeas",
+      "category": "nutrition-fictional-recipe",
+      "version": 1,
+      "orientation": "landscape",
+      "aspectRatio": "16:9",
+      "focus": {
+        "x": 0.5,
+        "y": 0.5,
+        "cssObjectPosition": "50% 50%"
+      },
+      "usage": "Only in matching bundled fictional recipe details; decorative, not evidence of a portion, nutrients, or consumption.",
+      "decorative": true,
+      "alt": "",
+      "descriptiveAlt": "Herbed chickpeas in a stoneware bowl.",
+      "fallbackColor": "#F5EEE5",
+      "provenance": {
+        "source": "Original OpenAI editorial food image generation for Eluniva.",
+        "referenceAssets": [],
+        "license": "No external stock asset; output use subject to applicable OpenAI terms."
+      },
+      "variants": {
+        "480": {
+          "path": "images/recipe-herbed-chickpeas-480.webp",
+          "width": 480,
+          "height": 270,
+          "bytes": 28902
+        },
+        "960": {
+          "path": "images/recipe-herbed-chickpeas-960.webp",
+          "width": 960,
+          "height": 540,
+          "bytes": 95974
+        }
+      }
+    },
+    "recipe-bean-wrap": {
+      "id": "recipe-bean-wrap",
+      "category": "nutrition-fictional-recipe",
+      "version": 1,
+      "orientation": "landscape",
+      "aspectRatio": "16:9",
+      "focus": {
+        "x": 0.5,
+        "y": 0.5,
+        "cssObjectPosition": "50% 50%"
+      },
+      "usage": "Only in matching bundled fictional recipe details; decorative, not evidence of a portion, nutrients, or consumption.",
+      "decorative": true,
+      "alt": "",
+      "descriptiveAlt": "A bean and cucumber wrap sliced on a ceramic plate.",
+      "fallbackColor": "#F5EEE5",
+      "provenance": {
+        "source": "Original OpenAI editorial food image generation for Eluniva.",
+        "referenceAssets": [],
+        "license": "No external stock asset; output use subject to applicable OpenAI terms."
+      },
+      "variants": {
+        "480": {
+          "path": "images/recipe-bean-wrap-480.webp",
+          "width": 480,
+          "height": 270,
+          "bytes": 24826
+        },
+        "960": {
+          "path": "images/recipe-bean-wrap-960.webp",
+          "width": 960,
+          "height": 540,
+          "bytes": 90978
+        }
+      }
     }
   }
 }

@@ -313,9 +313,9 @@ test('only contextual workout controls remain, and guide numbering does not coll
     const dateLabel=(await page.locator('header .el-date-text time').textContent())!.trim();
     expect(dateLabel).not.toBe('');
     await expect(page.locator('.workout-header')).not.toContainText(dateLabel);
-    const back=button(page,'Back to week');
+    const back=button(page,'Back to Home');
     await expect(back).toBeVisible();
-    expect(await back.innerText()).not.toContain('Back to week');
+    expect(await back.innerText()).not.toContain('Back to Home');
     const rows=page.locator('.fit-exercise-row');
     expect(await rows.count()).toBeGreaterThan(0);
     const positions=await rows.evaluateAll(elements=>elements.map(row=>{
@@ -332,7 +332,7 @@ test('only contextual workout controls remain, and guide numbering does not coll
     }
     expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width+1);
     await back.click();
-    await expect(page.getByRole('group',{name:'Choose a training day'})).toBeVisible();
+    await expect(button(page,'View today’s workout')).toBeVisible();
     await expect(removed()).toHaveCount(0);
   }
 });
@@ -530,10 +530,11 @@ test('diary leads and planned choices never count as actual food',async({page})=
   const diary=page.getByRole('region',{name:'Meal journal for the selected day'});
   await expect(diaryEntry(page)).toHaveCount(0);
   await page.getByText('Planned meals',{exact:true}).click();
-  await page.getByText('Set up planned meals',{exact:true}).click();
-  await page.getByText('Choose a meal idea',{exact:true}).click();
-  await button(page,'Chana, rice and cucumber').click();
+  await expect(page.getByRole('heading',{name:'My menu',exact:true})).toBeVisible();
+  await expect(page.getByRole('heading',{name:'Garden menu',exact:true})).toBeVisible();
   await expect(diaryEntry(page)).toHaveCount(0);
+  await button(page,'Back from My menu').click();
+  await expect(diary).toBeVisible();
   expect(await diaryEntry(diary).count()).toBe(0);
   await openMealDraft(page);
   const name=page.getByLabel('Food name',{exact:true});
@@ -545,7 +546,7 @@ test('diary leads and planned choices never count as actual food',async({page})=
   await page.reload();
   await tab(page,'Nutrition');
   await expect(diary.getByText('Synthetic diary-only meal',{exact:true})).toBeVisible();
-  await expect(diary.getByText('Chana, rice and cucumber',{exact:true})).toHaveCount(0);
+  await expect(diary.getByText('Carrot soup',{exact:true})).toHaveCount(0);
 });
 
 test('R01 R11 R12 R14 concise Home shows only truthful review and activity',async({page})=>{

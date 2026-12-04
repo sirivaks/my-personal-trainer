@@ -14,7 +14,23 @@ import {JournalIcon} from './components/JournalIcon';
 const routes=['Home','Fitness','Nutrition','Progress','More'] as const;
 type Route=typeof routes[number];
 const destinations=routes.map(label=>({label,icon:<JournalIcon name={label}/>}));
-const routeNow=():Route=>routes.find(r=>r.toLowerCase()===window.location.hash.slice(1))??'Home';
+type Destination=Route|'Workout'|'Menu';
+const contextualParent=(screen: Destination):Route=>screen==='Workout'?'Fitness':screen==='Menu'?'Nutrition':screen;
+const screenHash=(screen: Destination)=>screen==='Workout'?'#fitness/workout':screen==='Menu'?'#nutrition/menu':'#'+screen.toLowerCase();
+const screenNow=():Destination=>([...routes,'Workout','Menu'] as const).find(item=>screenHash(item)===window.location.hash)??'Home';
+const focusJournal=()=>requestAnimationFrame(()=>document.getElementById('journal')?.focus({preventScroll:true}));
+type JournalHistory={elunivaReturn?:Route;elunivaDate?:string;elunivaDemoAccount?:string};
+function safeJournalDate(value:unknown):value is string{
+ if(typeof value!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(value))return false;
+ const parsed=new Date(value+'T12:00:00Z');
+ return !Number.isNaN(+parsed)&&parsed.toISOString().slice(0,10)===value;
+}
+function contextualHistoryDate(screen:Destination,demoAccount:string|undefined){
+ const state=history.state as JournalHistory|null;
+ return (screen==='Workout'||screen==='Menu')&&demoAccount&&state?.elunivaDemoAccount===demoAccount&&safeJournalDate(state.elunivaDate)
+  ?state.elunivaDate:undefined;
+}
+
 const dateLabel=(d:string)=>new Intl.DateTimeFormat('en-GB',{weekday:'short',day:'numeric',month:'long',timeZone:'UTC'}).format(new Date(d+'T12:00:00Z'));
 const journalDateLabel=(d:string)=>new Intl.DateTimeFormat('en-GB',{
  weekday:'short',day:'numeric',month:'short',year:d.slice(0,4)===DEMO_DATE.slice(0,4)?undefined:'numeric',timeZone:'UTC',
@@ -84,9 +100,14 @@ export function App({repo}:{repo:Repository}){
 }
 function Journal({account,repo,signOut,sessionError}:{account:Account;repo:Repository;signOut:()=>Promise<void>;sessionError:string}){
  const [snapshot,setSnapshot]=useState<RepositorySnapshot|null>(null);
- const [route,setRoute]=useState(routeNow);
- const [date,setDate]=useState(DEMO_DATE);
- const [featureView,setFeatureView]=useState<'atelier'|'week'|'detail'>('atelier');
+ const [screen,setScreen]=useState(screenNow);
+ const route=contextualParent(screen);
+ // Only an allowlisted fictional local identity belongs in navigation metadata, never a Google subject.
+ const demoAccount=repo.mode==='local'&&DEMO_ACCOUNTS.some(entry=>entry.id===account.id)?account.id:undefined;
+ const [date,setDate]=useState(()=>contextualHistoryDate(screen,demoAccount)??DEMO_DATE);
+ const menuOpen=screen==='Menu';
+ const featureView=screen==='Workout'?'detail':'atelier';
+ const [fitnessTabSelection, resetFitnessTab]=useState(0);
  const [fault,setFault]=useState(false);
  const [reload,resetLoad]=useState(0);
  const [leaving,setLeaving]=useState(false);
@@ -121,15 +142,58 @@ function Journal({account,repo,signOut,sessionError}:{account:Account;repo:Repos
   repo.read(account.id).then(s=>{if(valid&&version===revision.current){setSnapshot(s);setFault(false);}}).catch(()=>{if(valid&&version===revision.current)setFault(true);});
   return ()=>{valid=false;};
  },[account.id,repo,reload]);
+ const screenRef=useRef(screen);
+ const screenState=useRef<unknown>(history.state);
+ const dateRef=useRef(date);
+ dateRef.current=date;
  useEffect(()=>{
-  const onHash=()=>{const next=routeNow();if(training.current&&next!=='Fitness'){history.replaceState(null,'','#fitness');setNavigationNotice(true);return;}setRoute(next);};
-  window.addEventListener('hashchange',onHash);
-  return ()=>window.removeEventListener('hashchange',onHash);
- },[]);
- function go(next:Route, view:'atelier'|'week'|'detail'='atelier'){
-  if(training.current){if(next!=='Fitness')setNavigationNotice(true);return;}
-  if(next==='Fitness')setFeatureView(view);
-  setRoute(next);window.location.hash=next.toLowerCase();window.scrollTo(0,0);
+  const onHistory=()=>{
+   const next=screenNow();
+   if(training.current&&next!==screenRef.current){
+    history.pushState(screenState.current,'',screenHash(screenRef.current));
+    setNavigationNotice(true);
+    return;
+   }
+   if(next===screenRef.current)return;
+   const prior=screenRef.current;
+   screenRef.current=next;
+   screenState.current=history.state;
+   setScreen(next);
+   const openedDate=contextualHistoryDate(next,demoAccount);
+   if(openedDate)setDate(openedDate);
+   window.scrollTo(0,0);
+   if(next==='Home'&&(prior==='Menu'||prior==='Workout'))requestAnimationFrame(()=>{
+    document.getElementById(prior==='Menu'?'home-open-menu':'home-open-workout')?.focus({preventScroll:true});
+   });
+   else if(contextualParent(next)!=='Nutrition')focusJournal();
+  };
+  window.addEventListener('popstate',onHistory);
+  window.addEventListener('hashchange',onHistory);
+  return ()=>{window.removeEventListener('popstate',onHistory);window.removeEventListener('hashchange',onHistory);};
+ },[demoAccount]);
+ function go(next:Destination, replace=false){
+  if(training.current){if(next!==screenRef.current)setNavigationNotice(true);return;}
+  if(next===screenRef.current)return;
+  const prior=screenRef.current;
+  const returnTo=next==='Menu'?(prior==='Home'?'Home':'Nutrition'):next==='Workout'?(prior==='Home'?'Home':'Fitness'):undefined;
+  const state:JournalHistory={elunivaReturn:returnTo,...(returnTo&&demoAccount?{elunivaDate:dateRef.current,elunivaDemoAccount:demoAccount}:{})};
+  if(replace||contextualParent(next)===contextualParent(prior)&&!returnTo)history.replaceState(state,'',screenHash(next));
+  else history.pushState(state,'',screenHash(next));
+  screenRef.current=next;
+  screenState.current=state;
+  setScreen(next);
+  window.scrollTo(0,0);
+  if(next==='Workout')focusJournal();
+ }
+ function openDiaryFromMenu(){
+  if((history.state as {elunivaReturn?:unknown}|null)?.elunivaReturn==='Nutrition')history.back();
+  else go('Nutrition',true);
+ }
+ function backFromContext(fallback:Route){
+  if(training.current){setNavigationNotice(true);return;}
+  const back=(history.state as {elunivaReturn?:unknown}|null)?.elunivaReturn;
+  if(back==='Home'||back===fallback)history.back();
+  else{go(fallback,true);focusJournal();}
  }
  async function save<K extends 'workouts'|'meals'|'steps'|'custom'|'scheduled'>(key:K,row:Snapshot[K][number]) {
   if(key==='workouts'){const log=row as Snapshot['workouts'][number];if(log.outcome!=='stopped'&&blocked.current.has(log.date))throw new Error('Session stopped');}
@@ -145,7 +209,16 @@ function Journal({account,repo,signOut,sessionError}:{account:Account;repo:Repos
   try{await repo.remove(account.id,key,id);revision.current++;if(mounted.current)setSnapshot(old=>old?{...old,[key]:old[key].filter(r=>r.id!==id)}:old);}
   finally{activeWrite.current--;}
  }
- const canDate=(d:string)=>{if(/^\d{4}-\d\d-\d\d$/.test(d)){const parsed=new Date(d+'T12:00:00Z');if(!Number.isNaN(+parsed)&&parsed.toISOString().slice(0,10)===d)setDate(d);}};
+ const canDate=(d:string)=>{
+  if(!safeJournalDate(d))return;
+  setDate(d);
+  if(demoAccount&&(screenRef.current==='Menu'||screenRef.current==='Workout')){
+   const prior=(history.state as JournalHistory|null)?.elunivaReturn;
+   const state:JournalHistory={elunivaReturn:prior==='Home'||prior===contextualParent(screenRef.current)?prior:undefined,elunivaDate:d,elunivaDemoAccount:demoAccount};
+   history.replaceState(state,'',screenHash(screenRef.current));
+   screenState.current=state;
+  }
+ };
  const moveJournalDate=(offset:number)=>{if(!activeWrite.current)canDate(addDays(date,offset));};
  async function activateLocalProgramme(){
   if(!repo.activateProgramme||repo.readOnly||activeWrite.current)throw new Error('Programme activation is unavailable right now.');
@@ -176,7 +249,7 @@ function Journal({account,repo,signOut,sessionError}:{account:Account;repo:Repos
  const steps=snapshot?.steps.find(r=>r.date===date)??null;
  return <div className="el-journal-shell">
   <a className="skip" href="#journal" onClick={e=>{e.preventDefault();document.getElementById('journal')?.focus();}}>Skip to content</a>
-  <header className={route==='Home'?'el-compact-header el-home-header':'el-compact-header'}>
+  {!menuOpen&&<header className={route==='Home'?'el-compact-header el-home-header':'el-compact-header'}>
    <div className="el-brand"><Wordmark/></div>
    <div className="el-date-actions">
     {route==='Nutrition'&&<button type="button" className="secondary el-day-arrow" aria-label="Previous day" onClick={()=>moveJournalDate(-1)}>‹</button>}
@@ -188,26 +261,26 @@ function Journal({account,repo,signOut,sessionError}:{account:Account;repo:Repos
     {route==='Nutrition'&&<button type="button" className="secondary el-day-arrow" aria-label="Next day" onClick={()=>moveJournalDate(1)}>›</button>}
     {route!=='Nutrition'&&date!==DEMO_DATE&&<button type="button" className="secondary el-return-today" onClick={()=>canDate(DEMO_DATE)}>Back to demo day</button>}
    </div>
-  </header>
+  </header>}
   <main id="journal" tabIndex={-1}>
    {navigationNotice&&<p role="status">Finish or exit this workout before opening another tab.</p>}
    {fault&&<div role="alert"><p>Could not open records. No changes were made.</p><button onClick={()=>resetLoad(x=>x+1)}>Retry</button></div>}
    {!snapshot&&!fault&&<p role="status">Opening your records…</p>}
    {sessionError&&<p role="alert">{sessionError}</p>}
    {snapshot&&route==='Home'&&<Home name={account.name} date={date} current={current} snapshot={snapshot} go={go} blocked={safetyBlocks.includes(date)} pilotDay={repo.planRehearsal||repo.liveSyntheticPlanQa?describePilotDay(date,account.id,snapshot.importedProgramme,snapshot.nutritionPlan):undefined}/>}
-   {snapshot&&route==='Fitness'&&<Fitness syntheticProgrammePreview={repo.mode==='local'||!!repo.planRehearsal} sheetsPlanRehearsal={repo.planRehearsal} importedProgramme={snapshot.importedProgramme} activateImportedProgramme={(repo.mode==='local'||repo.planRehearsal)&&repo.activateImportedProgramme&&!repo.readOnly?activateImportedLocalProgramme:undefined} recoveryStorageKey={repo.planRehearsal?'eluniva:fixture-sheet:workout-draft:v1:'+account.id:repo.mode==='local'?'eluniva:synthetic:workout-draft:v1:'+account.id:undefined} onTrainingChange={trackTraining} programme={snapshot.programme} activateProgramme={repo.activateProgramme&&!repo.readOnly?activateLocalProgramme:undefined} readOnly={repo.readOnly} key={featureView} date={date} today={DEMO_DATE} days={effectiveDays} scheduledWorkouts={snapshot.scheduled} safetyBlocks={safetyBlocks} blockDate={blockDate} scheduleCustom={async (d,w)=>{if(d<=DEMO_DATE||!snapshot.days.some(day=>day.date===d)||snapshot.workouts.some(actual=>actual.date===d)||snapshot.scheduled.some(existing=>existing.date===d)||blocked.current.has(d))throw new Error('Date no longer eligible');await save('scheduled',{id:crypto.randomUUID(),templateId:w.id,date:d,name:w.name,exercises:[...w.exercises]});}} logs={snapshot.workouts} saveWorkout={log=>save('workouts',log)} removeWorkout={id=>remove('workouts',id)} onDateChange={canDate} initialView={featureView} customWorkouts={snapshot.custom} saveCustomWorkouts={async routines=>{for(const routine of routines)if(JSON.stringify(snapshot.custom.find(r=>r.id===routine.id))!==JSON.stringify(routine))await save('custom',routine);}}/>}
-   {snapshot&&route==='Nutrition'&&<Nutrition liveSyntheticPlan={repo.liveSyntheticPlanQa?snapshot.nutritionPlan:undefined} syntheticRotationAccountId={repo.mode==='local'||repo.planRehearsal?account.id:undefined} rehearsalRotation={repo.planRehearsal?{plan:snapshot.nutritionPlan??null,save:saveNutritionPlan}:undefined} readOnly={repo.readOnly} date={date} meals={snapshot.meals} plannedMeal={current?.meal??null} saveMeal={log=>save('meals',log)} removeMeal={id=>remove('meals',id)}/>}
+   {snapshot&&route==='Fitness'&&<Fitness syntheticProgrammePreview={repo.mode==='local'||!!repo.planRehearsal} sheetsPlanRehearsal={repo.planRehearsal} importedProgramme={snapshot.importedProgramme} activateImportedProgramme={(repo.mode==='local'||repo.planRehearsal)&&repo.activateImportedProgramme&&!repo.readOnly?activateImportedLocalProgramme:undefined} recoveryStorageKey={repo.planRehearsal?'eluniva:fixture-sheet:workout-draft:v1:'+account.id:repo.mode==='local'?'eluniva:synthetic:workout-draft:v1:'+account.id:undefined} onTrainingChange={trackTraining} programme={snapshot.programme} activateProgramme={repo.activateProgramme&&!repo.readOnly?activateLocalProgramme:undefined} readOnly={repo.readOnly} key={featureView+'-'+fitnessTabSelection} date={date} today={DEMO_DATE} days={effectiveDays} scheduledWorkouts={snapshot.scheduled} safetyBlocks={safetyBlocks} blockDate={blockDate} scheduleCustom={async (d,w)=>{if(d<=DEMO_DATE||!snapshot.days.some(day=>day.date===d)||snapshot.workouts.some(actual=>actual.date===d)||snapshot.scheduled.some(existing=>existing.date===d)||blocked.current.has(d))throw new Error('Date no longer eligible');await save('scheduled',{id:crypto.randomUUID(),templateId:w.id,date:d,name:w.name,exercises:[...w.exercises]});}} logs={snapshot.workouts} saveWorkout={log=>save('workouts',log)} removeWorkout={id=>remove('workouts',id)} onDateChange={canDate} initialView={featureView} onBackFromDirect={screen==='Workout'?()=>backFromContext('Fitness'):undefined} directBackLabel={(history.state as {elunivaReturn?:unknown}|null)?.elunivaReturn==='Home'?'Back to Home':'Back to Fitness'} customWorkouts={snapshot.custom} saveCustomWorkouts={async routines=>{for(const routine of routines)if(JSON.stringify(snapshot.custom.find(r=>r.id===routine.id))!==JSON.stringify(routine))await save('custom',routine);}}/>}
+   {snapshot&&route==='Nutrition'&&<Nutrition menuOpen={menuOpen} onOpenMenu={()=>go('Menu')} onBackFromMenu={()=>backFromContext('Nutrition')} onOpenDiary={openDiaryFromMenu} onDateChange={canDate} liveSyntheticPlan={repo.liveSyntheticPlanQa?snapshot.nutritionPlan:undefined} syntheticRotationAccountId={repo.mode==='local'||repo.planRehearsal?account.id:undefined} rehearsalRotation={repo.planRehearsal?{plan:snapshot.nutritionPlan??null,save:saveNutritionPlan}:undefined} readOnly={repo.readOnly} date={date} meals={snapshot.meals} plannedMeal={current?.meal??null} saveMeal={log=>save('meals',log)} removeMeal={id=>remove('meals',id)}/>}
    {snapshot&&route==='Progress'&&<Progress snapshot={snapshot}/>}
    {route==='More'&&<section className="el-section"><h1>More</h1><p>Signed in as {account.name}.</p><h2>Data &amp; storage</h2><p className="el-settings-note">Demo only. Do not enter personal health information.</p>{repo.mode==='sheets'&&<p>Private Google Sheets is connected for fictional test records.</p>}<p>{repo.mode==='local'?'These fictional entries are stored only in this browser.':repo.mode==='sheets'?(repo.readOnly?'Read-only. Changes aren’t saved to this sheet.':'Deleted entries are hidden here but remain in the test sheet’s history.'):'Sample entries are stored in the local test database.'}</p>{snapshot&&!repo.readOnly&&<details className="el-steps-fold"><summary>Manual steps</summary><div className="el-log-panel"><StepsEntry key={date} date={date} steps={steps} saveSteps={log=>save('steps',log)}/></div></details>}{repo.exportRecords&&<div><button disabled={!snapshot} onClick={async()=>{try{setExportError(false);const data=await repo.exportRecords?.(account.id);const url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='eluniva-synthetic-export.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}catch{setExportError(true);}}}>Export synthetic records</button>{exportError&&<p role="alert">Export could not be verified.</p>}</div>}<button disabled={leaving} onClick={async()=>{if(activeWrite.current){return;}setLeaving(true);await signOut();if(mounted.current)setLeaving(false);}}>{repo.mode==='sheets'?'Disconnect Google Sheets':'Sign out'}</button></section>}
   </main>
-  <BottomNavigation items={destinations} current={route} onSelect={go}/>
+  <BottomNavigation items={destinations} current={route} onSelect={next=>{if(next==='Fitness'&&screenRef.current==='Fitness'&&!training.current)resetFitnessTab(n=>n+1);else go(next);}}/>
  </div>;
 }
-function Home({name,date,current,snapshot,go,blocked,pilotDay}:{name:string;blocked:boolean;date:string;current?:Snapshot['days'][number];snapshot:Snapshot;go:(r:Route,v?:'atelier'|'week'|'detail')=>void;pilotDay?:ReturnType<typeof describePilotDay>}){
+function Home({name,date,current,snapshot,go,blocked,pilotDay}:{name:string;blocked:boolean;date:string;current?:Snapshot['days'][number];snapshot:Snapshot;go:(next:Destination)=>void;pilotDay?:ReturnType<typeof describePilotDay>}){
  const meals=snapshot.meals.filter(r=>r.date===date), work=snapshot.workouts.find(r=>r.date===date);
  const scheduled=pilotDay?pilotDay.workoutName:current?.workout;
  const trainingLabel=pilotDay?pilotDay.trainingLabel:current?.workout??(current?'Rest and recovery':undefined);
- const mealLabel=pilotDay?pilotDay.menuLabel:current?.meal;
+ const mealLabel=pilotDay?.menuLabel;
  const mealsSummary=pilotDay?.meals.map(({label,name,portion})=>label+': '+name+(portion?' ('+portion+')':'')).join(' · ')??'';
  const targets=pilotDay?.targets;
  const targetSummary=targets?[targets.calories!==undefined?targets.calories+' kcal':null,targets.protein!==undefined?targets.protein+' g protein':null].filter(Boolean).join(' · '):'';
@@ -219,7 +292,7 @@ function Home({name,date,current,snapshot,go,blocked,pilotDay}:{name:string;bloc
    <section className="el-home-workout" aria-labelledby="home-workout-title">
     <div className="el-home-workout-copy">
      <h2 id="home-workout-title">{blocked||work?.outcome==='stopped'?'Workout stopped':scheduled??work?.name??trainingLabel??'No workout planned'}</h2>
-     <button className="el-primary" onClick={()=>go('Fitness','detail')}>{blocked||work?.outcome==='stopped'?'View workout safety status':scheduled?(date===DEMO_DATE?'View today’s workout':'View selected day’s workout'):'See fitness options'}</button>
+     <button id="home-open-workout" className="el-primary" onClick={()=>go(scheduled||trainingLabel||work||blocked?'Workout':'Fitness')}>{blocked||work?.outcome==='stopped'?'View workout safety status':scheduled?(date===DEMO_DATE?'View today’s workout':'View selected day’s workout'):'See fitness options'}</button>
     </div>
    </section>
   </section>
@@ -230,7 +303,7 @@ function Home({name,date,current,snapshot,go,blocked,pilotDay}:{name:string;bloc
   </dl></section>
   <section className="el-section"><h2>Your day</h2><ul className="el-agenda">
    <li><span className="el-daypart">Morning</span><span>{trainingLabel??'No workout planned'}{blocked||work?.outcome==='stopped'?' · stopped':work?.outcome==='completed'?' · recorded':''}</span></li>
-   <li><span className="el-daypart">Midday</span><a className="el-agenda-diary" href="#nutrition" aria-label={(mealLabel?mealLabel+' · ':'')+'View Nutrition diary'} aria-describedby={([mealsSummary?'home-plan-meals':null,targetSummary?'home-plan-targets':null].filter(Boolean).join(' '))||undefined} onClick={e=>{if(e.metaKey||e.ctrlKey||e.shiftKey||e.altKey)return;e.preventDefault();go('Nutrition');requestAnimationFrame(()=>document.getElementById('journal')?.focus({preventScroll:true}));}}><span>{mealLabel??'View Nutrition diary'}{mealsSummary&&<small id="home-plan-meals" className="el-pilot-menu-summary">{mealsSummary}</small>}{targetSummary&&<small id="home-plan-targets" className="el-pilot-menu-summary">Plan targets: {targetSummary}</small>}</span><JournalIcon name="ChevronRight"/></a></li>
+   <li><span className="el-daypart">Midday</span><a id="home-open-menu" className="el-agenda-diary" href="#nutrition/menu" aria-label={(mealLabel?mealLabel+' · ':'')+'View daily menu'} aria-describedby={([mealsSummary?'home-plan-meals':null,targetSummary?'home-plan-targets':null].filter(Boolean).join(' '))||undefined} onClick={e=>{if(e.metaKey||e.ctrlKey||e.shiftKey||e.altKey)return;e.preventDefault();go('Menu');}}><span>{mealLabel??'View daily menu'}{mealsSummary&&<small id="home-plan-meals" className="el-pilot-menu-summary">{mealsSummary}</small>}{targetSummary&&<small id="home-plan-targets" className="el-pilot-menu-summary">Plan targets: {targetSummary}</small>}</span><JournalIcon name="ChevronRight"/></a></li>
    <li><span className="el-daypart">Evening</span><span>Review the day at your own pace.</span></li>
   </ul></section>
  </>;

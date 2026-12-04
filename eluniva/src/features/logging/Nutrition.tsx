@@ -10,6 +10,7 @@ import { LiveSyntheticNutritionPlan } from './LiveSyntheticNutritionPlan';
 import { MealRotationPreview, type RehearsalRotation } from './MealRotationPreview';
 import './logging.css';
 import './meal-editor.css';
+import './planned-menu.css';
 
 export interface MealOption {
   id: string;
@@ -20,6 +21,11 @@ export interface NutritionProps {
   syntheticRotationAccountId?: string;
   rehearsalRotation?: RehearsalRotation;
   liveSyntheticPlan?: MealRotationPlan;
+  menuOpen?: boolean;
+  onOpenMenu?: () => void;
+  onBackFromMenu?: () => void;
+  onOpenDiary?: () => void;
+  onDateChange?: (date: string) => void;
   date: string;
   options?: readonly MealOption[];
   plannedMeal: string | null;
@@ -68,9 +74,38 @@ function makeDraft(date: string, mealSlot?: MealSlot, name = '', mode: Draft['mo
 }
 
 export function Nutrition({
-  date, options, plannedMeal, onSelectMeal, meals, saveMeal, removeMeal, readOnly = false, syntheticRotationAccountId, rehearsalRotation, liveSyntheticPlan,
+  date, options, plannedMeal, onSelectMeal, meals, saveMeal, removeMeal, readOnly = false, syntheticRotationAccountId, rehearsalRotation, liveSyntheticPlan, menuOpen: controlledMenu, onOpenMenu, onBackFromMenu, onOpenDiary, onDateChange,
 }: NutritionProps) {
   const id = useId();
+  const [localMenu, setLocalMenu] = useState(false);
+  const [manage, setManage] = useState(false);
+  const menuOpen = controlledMenu ?? localMenu;
+  const menuHeading = useRef<HTMLHeadingElement>(null);
+  const menuEntry = useRef<HTMLButtonElement>(null);
+  const wasMenu = useRef(false);
+  function showMenu() {
+    setManage(false);
+    if (onOpenMenu) onOpenMenu(); else setLocalMenu(true);
+  }
+  function backFromMenu() {
+    if (manage) { setManage(false); return; }
+    if (onBackFromMenu) onBackFromMenu(); else setLocalMenu(false);
+  }
+  useLayoutEffect(() => {
+    if (menuOpen) {
+      window.scrollTo(0, 0);
+      menuHeading.current?.focus({ preventScroll: true });
+    } else if (wasMenu.current) {
+      menuEntry.current?.focus();
+    }
+    wasMenu.current = menuOpen;
+  }, [menuOpen, manage]);
+  useEffect(() => {
+    if (!menuOpen) {
+      const id = requestAnimationFrame(() => setManage(false));
+      return () => cancelAnimationFrame(id);
+    }
+  }, [menuOpen]);
   const editor = useRef<HTMLInputElement>(null);
   const inFlight = useRef(false);
   // Keep the ID across storage failures, including failures after a write was accepted.
@@ -99,6 +134,7 @@ export function Nutrition({
   const [entryContext, setEntrySlot] = useState<{ slot: MealSlot; date: string } | null>(null);
   const entrySlot = entryContext?.date === date ? entryContext.slot : null;
   const [photoFailed, setPhotoFailed] = useState(false);
+  const [widePhotoFailed, setWidePhotoFailed] = useState(false);
   const origin = useRef<HTMLElement | null>(null);
   const sourcePanel = useRef<HTMLHeadingElement>(null);
   const journalHeading = useRef<HTMLHeadingElement>(null);
@@ -134,7 +170,7 @@ export function Nutrition({
     const trigger = origin.current;
     origin.current = null;
     start(null); setEntrySlot(null);
-    setEntryFocus({ savedId, trigger });
+    setEntryFocus({ savedId, trigger: trigger?.isConnected ? trigger : menuEntry.current });
   }
 
   function resetFeedback() {
@@ -305,6 +341,38 @@ export function Nutrition({
       aria-pressed={selected === option.name} disabled={pending || !!form}
       onClick={() => chooseMeal(option)}>{option.name}</button>)}</div>
   </details>;
+  if (menuOpen) return <div className="nutrition-logging nutrition-menu-screen">
+    <header className="my-menu-header">
+      <button type="button" className="secondary my-menu-back" aria-label={manage ? 'Back to My menu' : 'Back from My menu'} onClick={backFromMenu}>
+        <svg aria-hidden="true" viewBox="0 0 24 24" width={22} height={22} fill="none"><path d="M19 12H6m6-6-6 6 6 6" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/></svg>
+      </button>
+      <h1 tabIndex={-1} ref={menuHeading}>{manage ? 'Manage meal plan' : 'My menu'}</h1>
+      {!manage && <div className="my-menu-date">
+        <span aria-hidden="true">
+          <svg viewBox="0 0 24 24" width={18} height={18} fill="none"><path d="M5 5h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2Zm2-2v4m10-4v4M3 11h18" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/></svg>
+          <time dateTime={date}>{new Intl.DateTimeFormat('en-GB', { weekday: 'long', month: 'long', day: 'numeric', timeZone: 'UTC' }).format(new Date(date + 'T12:00Z'))}</time>
+        </span>
+        <input type="date" aria-label="Menu date" value={date} onChange={event => onDateChange?.(event.currentTarget.value)} disabled={!onDateChange}
+          onClick={event => { if (event.detail !== 0) { try { event.currentTarget.showPicker?.(); } catch { /* native date input remains accessible */ } } }} />
+      </div>}
+    </header>
+    {!manage && <figure className="my-menu-photo" aria-hidden="true">
+      {!photoFailed && <img src={import.meta.env.BASE_URL + (widePhotoFailed ? 'visuals/images/food-planned.webp' : 'visuals/images/food-my-menu-960.webp')} srcSet={widePhotoFailed ? undefined : import.meta.env.BASE_URL + 'visuals/images/food-my-menu-480.webp 480w, ' + import.meta.env.BASE_URL + 'visuals/images/food-my-menu-960.webp 960w'}
+        sizes="(min-width: 760px) 712px, calc(100vw - 40px)" alt="" width={960} height={540}
+        onError={() => widePhotoFailed ? setPhotoFailed(true) : setWidePhotoFailed(true)}/>}
+    </figure>}
+    {liveSyntheticPlan ? <LiveSyntheticNutritionPlan plan={liveSyntheticPlan} date={date}/> : syntheticRotationAccountId && !readOnly
+      ? <MealRotationPreview key={syntheticRotationAccountId} date={date} owner={syntheticRotationAccountId} rehearsal={rehearsalRotation}
+        manage={manage} onManage={() => setManage(true)} onSetupDone={() => setManage(false)} fallback={mealChoices}
+        actionsDisabled={pending || !!form} onDraft={(slot, recipe, element) => {
+          rememberOrigin(element);
+          setEntrySlot(null);
+          start({ ...makeDraft(date, slot, recipe.name), portion: recipe.portion ?? null });
+          if (onOpenDiary) onOpenDiary(); else setLocalMenu(false);
+        }} />
+      : <><p>{selected ?? 'No menu has been set for this day.'}</p>{mealChoices}</>}
+    {!form && error && <p className="el-error" role="alert">{error}</p>}
+  </div>;
   return <div className="nutrition-logging">
     <section className="diary-intro"><h1>Nutrition diary</h1>{readOnly && <p>Read-only meal diary.</p>}</section>
     {loggedHere.length > 0 && <details className="diary-totals">
@@ -322,26 +390,14 @@ export function Nutrition({
         </dd></div>;
       })}</dl>
     </details>}
-    <details className="card diary-planned">
-      <summary className="diary-plan-summary">
-        <span aria-hidden="true" className="diary-plan-image">
-          {!photoFailed && <img src={import.meta.env.BASE_URL + 'visuals/images/food-planned.webp'} alt="" width={88} height={88}
-            onError={() => setPhotoFailed(true)} />}
-        </span>
-        <span><strong>Planned meals</strong><br /><span className="small">View the menu for this day</span></span>
-      </summary>
-      <p>Meal plans don’t count in your diary unless you log them.</p>
-      {liveSyntheticPlan ? <LiveSyntheticNutritionPlan plan={liveSyntheticPlan} date={date}/> : syntheticRotationAccountId && !readOnly
-        ? <MealRotationPreview key={syntheticRotationAccountId} date={date} owner={syntheticRotationAccountId} rehearsal={rehearsalRotation}
-          fallback={mealChoices} actionsDisabled={pending || !!form} onDraft={(slot, recipe, element) => {
-            rememberOrigin(element);
-            setEntrySlot(null);
-            const next = makeDraft(date, slot, recipe.name);
-            start({ ...next, portion: recipe.portion ?? null });
-          }} />
-        : <><p>{selected ?? 'No menu has been set for this day.'}</p>{mealChoices}</>}
-      {!form && !entrySlot && error && !deleteId && <p className="el-error" role="alert">{error}</p>}
-    </details>
+    <button className="diary-menu-entry" type="button" onClick={showMenu} ref={menuEntry}>
+      <span className="diary-plan-image" aria-hidden="true">
+        {!photoFailed && <img src={import.meta.env.BASE_URL + 'visuals/images/food-planned.webp'} alt="" width={88} height={88}
+          onError={() => setPhotoFailed(true)} />}
+      </span>
+      <span className="diary-menu-entry-copy"><strong>Planned meals</strong><span>View the menu for this day</span></span>
+      <svg aria-hidden="true" viewBox="0 0 24 24" width={20} height={20} fill="none"><path d="m9 6 6 6-6 6" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/></svg>
+    </button>
     <p className="diary-feedback" role="status">{status}</p>
     <section className="diary-journal" aria-label="Meal journal for the selected day">
       <h2 ref={journalHeading} tabIndex={-1}>Meal journal</h2>
