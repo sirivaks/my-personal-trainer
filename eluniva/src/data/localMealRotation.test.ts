@@ -88,3 +88,24 @@ describe('authored nutrition targets', () => {
     ]) expect(()=>validateMealRotationPlan({...plan,targets})).toThrow();
   });
 });
+
+describe('optional sourced estimates for planned recipes', () => {
+  it('preserves explicit zero and amounts without filling unavailable nutrition', async () => {
+    const { storage, locks } = fixture();
+    const first = rotation.recipes[0];
+    const proposal = putRotationRecipe(plan, { ...first, portion: '1 fictional bowl',
+      nutrition: { calories: 0, protein: 12.25, source: 'Fictional recipe fixture' } });
+    const saved = await writeLocalMealRotation(storage, locks, 'rowan', { raw: null, plan: null }, proposal);
+    expect(readLocalMealRotation(storage, 'rowan').plan).toEqual(saved.plan);
+    expect(saved.plan?.rotation.recipes[0].nutrition).toEqual({ calories: 0, protein: 12.25, source: 'Fictional recipe fixture' });
+    expect(saved.plan?.rotation.recipes[1]).not.toHaveProperty('nutrition');
+    expect(validateMealRotationPlan(plan)).toEqual(plan);
+  });
+  it('rejects an unsupported, unbounded or unsourced value', () => {
+    const first = rotation.recipes[0];
+    for (const nutrition of [{ protein: 3 }, { calories: -1, source: 'Fixture' }, { fat: NaN, source: 'Fixture' },
+      { source: 'Fixture' }, { fibre: '2', source: 'Fixture' }, { calories: 2, sodium: 0, source: 'Fixture' }]) {
+      expect(() => validateMealRotationPlan({ ...plan, rotation: { ...rotation, recipes: [{ ...first, nutrition }, rotation.recipes[1]] } })).toThrow();
+    }
+  });
+});

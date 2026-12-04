@@ -17,3 +17,11 @@
   padding-inline-start: 1.3rem;
 }
 .fit-programme-import li { padding-block: 2px; }
+
+.fit-programme-file {
+  display: grid;
+  gap: 8px;
+  margin-block: 16px;
+}
+.fit-programme-file input { min-width: 0; max-width: 100%; }
+.fit-programme-file button { justify-self: start; }

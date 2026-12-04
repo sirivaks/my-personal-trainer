@@ -1,0 +1,113 @@
+/* Planned is an editorial menu, distinct from the actual diary below it. */
+.nutrition-logging .meal-plan-day {
+  display: grid;
+  gap: 12px;
+  min-inline-size: 0;
+  margin-block: 16px 24px;
+}
+.nutrition-logging .meal-plan-title {
+  margin: 0;
+  max-inline-size: none;
+  padding: 12px 0 4px;
+  border-block-start: 1px solid var(--el-hairline);
+}
+.nutrition-logging .meal-plan-title h3 {
+  margin: .25em 0;
+  font-family: var(--el-editorial);
+  font-size: clamp(1.375rem, 6vw, 1.75rem);
+  font-weight: 550;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+.nutrition-logging :is(.meal-plan-kicker,.meal-plan-slot h4) {
+  margin: 0;
+  color: var(--el-clay);
+  font-size: .77rem;
+  font-weight: 700;
+  letter-spacing: .09em;
+  text-transform: uppercase;
+}
+.nutrition-logging :is(.meal-plan-date,.meal-plan-source) {
+  margin: 0;
+  color: var(--el-muted);
+  font-size: .875rem;
+  overflow-wrap: anywhere;
+}
+.nutrition-logging .meal-plan-day > .meal-plan-slot {
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--el-hairline);
+  border-radius: 6px;
+  background: var(--el-ivory);
+}
+.nutrition-logging .meal-plan-day > .meal-plan-empty { background: transparent; }
+.nutrition-logging .meal-plan-slot .meal-plan-recipe-name {
+  margin: 0;
+  font-family: var(--el-editorial);
+  font-size: 1.18rem;
+  font-weight: 550;
+  line-height: 1.3;
+}
+.nutrition-logging .meal-plan-empty .meal-plan-recipe-name {
+  font-family: var(--el-interface);
+  font-size: .94rem;
+  font-weight: 400;
+  color: var(--el-muted);
+}
+.nutrition-logging .meal-plan-portion {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  color: var(--el-muted);
+  font-size: .875rem;
+}
+.nutrition-logging .meal-plan-portion p { margin: 0; overflow-wrap: anywhere; }
+.nutrition-logging .meal-plan-portion strong { color: var(--el-espresso); }
+.nutrition-logging .meal-plan-energy { font-variant-numeric: tabular-nums; }
+.nutrition-logging .meal-plan-day :is(.meal-plan-targets,.meal-plan-recipe-details) {
+  border-block-start: 1px solid var(--el-hairline);
+  min-inline-size: 0;
+}
+.nutrition-logging .meal-plan-day details > summary {
+  min-block-size: 44px;
+  align-content: center;
+  padding: 8px 0;
+  color: var(--el-clay);
+  font-size: .88rem;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+.nutrition-logging .meal-plan-day details p { margin: 0 0 8px; overflow-wrap: anywhere; }
+.nutrition-logging .meal-plan-day h5 { margin: 12px 0 4px; font-size: .85rem; }
+.nutrition-logging .meal-plan-nutrients { margin: 0 0 8px; font-size: .875rem; }
+.nutrition-logging .meal-plan-nutrients > div {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+  padding: 4px 0;
+  border-block-end: 1px solid var(--el-hairline);
+}
+.nutrition-logging .meal-plan-nutrients dd { margin: 0; font-variant-numeric: tabular-nums; }
+.nutrition-logging .meal-plan-slot .meal-plan-actions { gap: 8px; }
+.nutrition-logging .meal-plan-actions > button { min-inline-size: 44px; padding-inline: 10px; }
+.nutrition-logging .meal-plan-slot form { border-block-start: 1px solid var(--el-hairline); }
+.nutrition-logging .meal-plan-slot form .row { gap: 12px; }
+
+.nutrition-logging .meal-plan-unplanned {
+  min-inline-size: 0;
+  border-block-start: 1px solid var(--el-hairline);
+}
+.nutrition-logging .meal-plan-unplanned > summary span {
+  color: var(--el-muted);
+  font-weight: 450;
+}
+.nutrition-logging .meal-plan-unplanned > div { display: grid; gap: 8px; }
+.nutrition-logging .meal-plan-unplanned .meal-plan-slot {
+  display: grid;
+  gap: 4px;
+  padding: 8px 0;
+}
+.nutrition-logging .meal-plan-recipe-details .meal-plan-actions { margin-block: 8px 4px; }

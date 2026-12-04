@@ -32,13 +32,29 @@ function list(value: unknown, max: number): unknown[] {
   return value;
 }
 
+function readPlannedNutrition(value: unknown) {
+  const nutrientKeys = Object.keys(NUTRIENT_LIMITS) as NutrientKey[];
+  const raw = record(value, ['source'], nutrientKeys);
+  const source = parseNutrientSource(raw.source);
+  const values: Partial<Record<NutrientKey, number>> = {};
+  for (const key of nutrientKeys) {
+    if (!Object.hasOwn(raw, key)) continue;
+    const amount = raw[key];
+    if (!validNutrientAmount(amount, key) || Math.abs(amount * 100 - Math.round(amount * 100)) > 1e-7) throw invalid();
+    values[key] = amount;
+  }
+  if (!source || !Object.keys(values).length) throw invalid();
+  return { ...values, source };
+}
+
 export function validateMealRotationPlan(value: unknown): MealRotationPlan {
   const p = record(value, ['rotation', 'swaps'], ['targets']);
   const r = record(p.rotation, ['recipes', 'menus', 'week']);
   const recipes = list(r.recipes, MAX_ROTATION_RECIPES).map(value => {
-    const item = record(value, ['id', 'name', 'method'], ['portion']);
+    const item = record(value, ['id', 'name', 'method'], ['portion', 'nutrition']);
     return { id: boundedText(item.id, 48), name: boundedText(item.name, 80), method: boundedText(item.method, 800),
-      ...(Object.hasOwn(item, 'portion') ? { portion: boundedText(item.portion, 60) } : {}) };
+      ...(Object.hasOwn(item, 'portion') ? { portion: boundedText(item.portion, 60) } : {}),
+      ...(Object.hasOwn(item, 'nutrition') ? { nutrition: readPlannedNutrition(item.nutrition) } : {}) };
   });
   const menus = list(r.menus, MAX_ROTATION_MENUS).map(value => {
     const item = record(value, ['id', 'name', 'meals']);
@@ -67,19 +83,7 @@ export function validateMealRotationPlan(value: unknown): MealRotationPlan {
     used.add(date + ':' + slot);
     return { date, slot, recipeId };
   });
-  if (!Object.hasOwn(p, 'targets')) return { rotation, swaps };
-  const nutrientKeys = Object.keys(NUTRIENT_LIMITS) as NutrientKey[];
-  const rawTargets = record(p.targets, ['source'], nutrientKeys);
-  const source = parseNutrientSource(rawTargets.source);
-  const targets: Partial<Record<NutrientKey, number>> = {};
-  for (const key of nutrientKeys) {
-    if (!Object.hasOwn(rawTargets, key)) continue;
-    const amount = rawTargets[key];
-    if (!validNutrientAmount(amount, key) || Math.abs(amount * 100 - Math.round(amount * 100)) > 1e-7) throw invalid();
-    targets[key] = amount;
-  }
-  if (!source || !Object.keys(targets).length) throw invalid();
-  return { rotation, swaps, targets: { ...targets, source } };
+  return { rotation, swaps, ...(Object.hasOwn(p, 'targets') ? { targets: readPlannedNutrition(p.targets) } : {}) };
 }
 
 /** A recipe ID is stable; refuse deletion until all planned uses have been removed. */

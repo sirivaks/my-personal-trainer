@@ -3,7 +3,7 @@ import type { NutrientKey } from './nutrition';
 
 export const ROTATION_WEEKDAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'] as const;
 export type RotationWeekday = typeof ROTATION_WEEKDAYS[number];
-export type Recipe = Readonly<{ id: string; name: string; method: string; portion?: string }>;
+export type Recipe = Readonly<{ id: string; name: string; method: string; portion?: string; nutrition?: PlannedNutrition }>;
 type MenuMeals = Readonly<Partial<Record<MealSlot, string>>>;
 export type RotationMenu = Readonly<{ id: string; name: string; meals: MenuMeals }>;
 export type RotationDay = Readonly<{ kind: 'menu'; menuId: string } | { kind: 'flexible' }>;
@@ -13,7 +13,8 @@ export type MealRotation = Readonly<{
   week: Readonly<Record<RotationWeekday, RotationDay>>;
 }>;
 export type PlannedMealSwap = Readonly<{ date: string; slot: MealSlot; recipeId: string }>;
-export type MealPlanTargets = Readonly<Partial<Record<NutrientKey, number>> & { source: string }>;
+export type PlannedNutrition = Readonly<Partial<Record<NutrientKey, number>> & { source: string }>;
+export type MealPlanTargets = PlannedNutrition;
 export type MealRotationPlan = Readonly<{ rotation: MealRotation; swaps: readonly PlannedMealSwap[]; targets?: MealPlanTargets }>;
 export type ResolvedRotationDay = Readonly<{
   weekday: RotationWeekday; day: RotationDay; menu?: RotationMenu;
@@ -42,7 +43,7 @@ export function createMealRotation(input: MealRotation): MealRotation {
     if (!(day?.kind === 'flexible' || (day?.kind === 'menu' && menus.has(day.menuId)))) throw Error('Choose a known menu or a flexible day for every weekday.');
   }
   return {
-    recipes: input.recipes.map(recipe => ({ ...recipe })),
+    recipes: input.recipes.map(recipe => ({ ...recipe, ...(recipe.nutrition ? { nutrition: { ...recipe.nutrition } } : {}) })),
     menus: input.menus.map(menu => ({ ...menu, meals: { ...menu.meals } })),
     week: Object.fromEntries(ROTATION_WEEKDAYS.map(day => [day, { ...input.week[day] }])) as Record<RotationWeekday, RotationDay>,
   };

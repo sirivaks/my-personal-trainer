@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { expect,test,type BrowserContext,type Page } from '@playwright/test'
+import { expect,test,type BrowserContext,type Locator,type Page } from '@playwright/test'
 import { SHEETS_HEADER } from '../src/data/sheetsCodec'
 
 const owner='fixture-owner-ellen', other='fixture-owner-jules'
@@ -68,7 +68,7 @@ async function fixture(browser:BrowserContext, state:Model, subject:string, opti
  })
  return unexpected
 }
-const action=(p:Page,name:string)=>p.getByRole('button',{name,exact:true})
+const action=(p:Page|Locator,name:string)=>p.getByRole('button',{name,exact:true})
 const nav=(p:Page,name:string)=>p.getByRole('navigation').getByRole('button',{name,exact:true})
 const details=(p:Page,name:string)=>p.locator('summary').filter({hasText:new RegExp('^'+name)})
 
@@ -115,6 +115,12 @@ test('one-time fictional plans load in a fresh browser for the same account but 
   await details(p,'Planned meals').click()
   await expect(p.getByRole('heading',{name:'Monday: Garden menu'})).toBeVisible()
   await expect(p.getByText('Carrot soup',{exact:true}).first()).toBeVisible()
+  const lunch=p.getByRole('region',{name:'Menu for the selected day'}).getByRole('region',{name:'Lunch'})
+  await expect(lunch).toContainText('160 kcal planned')
+  await expect(action(lunch,'Swap lunch')).toHaveCount(0)
+  await lunch.getByText('Recipe and options',{exact:true}).click()
+  await expect(action(lunch,'Swap lunch')).toBeVisible()
+  await expect(lunch.getByText('Source: Fictional recipe fixture')).toBeVisible()
   await details(p,'Planned nutrition targets').click()
   await expect(p.getByText('1975 kcal',{exact:true})).toBeVisible()
   await expect(p.getByText('Source: Fictional QA plan',{exact:true})).toBeVisible()
@@ -153,4 +159,47 @@ test('a denied grant and a misbound workbook show neither prior nor demo plans',
   }finally{await c.close()}
  }
  expect(state.creationCount).toBe(0);expect(state.appendCount).toBe(0)
+})
+
+test('explicit file selection previews a different fictional schedule, writes once and reopens after reconnect',async({page,context,browser,baseURL})=>{
+ const state=newModel(),seen=await fixture(context,state,owner)
+ await page.goto('/')
+ await action(page,'Connect Google').click()
+ await action(page,'Create private test sheet').click()
+ await nav(page,'Fitness').click()
+ await action(page,'Set up my plan').click()
+ await details(page,'Try a fictional programme').click()
+ const chooser=page.getByLabel('Choose a fictional programme JSON file')
+ await chooser.setInputFiles({name:'invalid.json',mimeType:'application/json',buffer:Buffer.from('{"schemaVersion":902}')})
+ await expect(page.getByRole('alert')).toContainText('Nothing was saved')
+ expect(state.appendCount).toBe(0)
+ const name='Lighthouse practice'
+ const program={name,id:'fixture-lighthouse',schemaVersion:1,revision:2,sessionDurationCapMinutes:18,
+  templates:[{id:'step',name:'Lighthouse circuit',steps:[{id:'moves',name:'Gentle step practice',phase:'training',durationMinutes:4}]}],
+  weeks:[{days:[{kind:'session',templateId:'step'},...Array.from({length:6},()=>({kind:'rest'}))]}]}
+ await chooser.setInputFiles({name:'fictional-lighthouse.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(program))})
+ await expect(page.getByRole('region',{name:'Fictional programme preview'})).toContainText(name+' · v2')
+ expect(state.appendCount).toBe(0)
+ await action(page,'Review activation').click()
+ await action(page,'Cancel fictional activation').click()
+ expect(state.appendCount).toBe(0)
+ await action(page,'Review activation').click()
+ await action(page,'Confirm fictional programme').click()
+ await expect(page.getByText('Fictional programme active from',{exact:false})).toBeVisible()
+ expect(state.appendCount).toBe(1)
+ expect(JSON.stringify(state.books.get(owner)?.rows)).not.toContain('fictional-lighthouse.json')
+ await nav(page,'More').click()
+ await action(page,'Disconnect Google Sheets').click()
+ const again=await browser.newContext({baseURL})
+ try{
+  const other=await fixture(again,state,owner),newPage=await again.newPage()
+  await newPage.goto('/');await action(newPage,'Connect Google').click()
+  await expect(newPage.getByRole('heading',{name:'Lighthouse circuit',exact:true})).toBeVisible()
+  await nav(newPage,'Fitness').click()
+  await expect(newPage.getByRole('heading',{name:'Lighthouse circuit',exact:true})).toBeVisible()
+  await expect(newPage.getByRole('region',{name:'Training programme'})).toContainText(name)
+  await expect(action(newPage,'Set up my plan')).toHaveCount(0)
+  expect(state.appendCount).toBe(1)
+  expect([...seen,...other]).toEqual([])
+ }finally{await again.close()}
 })

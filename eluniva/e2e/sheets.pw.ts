@@ -136,7 +136,7 @@ test('setup explicitly creates only one private synthetic sheet and never persis
   await expect(page.getByText('Synthetic first account lunch',{exact:true})).toBeVisible();
   await expect(page.getByRole('button',{name:'Quick log',exact:true})).toBeHidden();
   await page.getByRole('navigation').getByRole('button',{name:'Nutrition',exact:true}).click();
-  await expect(page.getByRole('button',{name:'Log meal',exact:true})).toBeHidden();
+  await expect(page.getByRole('button',{name:'Save',exact:true})).toBeHidden();
   const requests=mock.external.filter(r=>r.url.host==='sheets.googleapis.com');
   expect(requests.filter(r=>r.url.pathname==='/v4/spreadsheets'&&r.method==='POST')).toHaveLength(1);
   expect(requests.some(r=>r.method==='GET'&&r.url.pathname.includes(picked))).toBeTruthy();
@@ -237,8 +237,8 @@ test('@writes saves, edits and deletes across reconnects, without duplicating an
  await expect(page.getByRole('button',{name:'Quick log',exact:true})).toHaveCount(0);
  await goNutrition(page);
  await openMealDraft(page);
- await page.getByLabel('Meal name',{exact:true}).fill('Fictional lentil bowl');
- await act(page,'Log meal').click();
+ await page.getByLabel('Food name',{exact:true}).fill('Fictional lentil bowl');
+ await act(page,'Save').click();
  const entry=page.locator('details.diary-entry').filter({hasText:'Fictional lentil bowl'});
  await expect(entry).toHaveCount(1);
  expect(mock.appendRows).toHaveLength(1);
@@ -251,9 +251,9 @@ test('@writes saves, edits and deletes across reconnects, without duplicating an
  await expect(page.getByRole('region',{name:'Lunch',exact:true}).getByText('Fictional lentil bowl',{exact:true})).toBeVisible();
  if ((await entry.getAttribute('open')) === null) await entry.locator('summary').click();
  await entry.getByRole('button',{name:'Edit',exact:true}).click();
- await page.getByLabel('Portion (optional)',{exact:true}).fill('2 test scoops');
- await act(page,'Save edit').click();
- await expect(entry).toContainText('2 test scoops');
+ await page.getByLabel('Calories (kcal)',{exact:true}).fill('240');
+ await act(page,'Save').click();
+ await expect(entry).toContainText('240 kcal');
  if ((await entry.getAttribute('open')) === null) await entry.locator('summary').click();
  await entry.getByRole('button',{name:'Delete',exact:true}).click();
  await entry.getByRole('button',{name:'Confirm delete',exact:true}).click();
@@ -285,12 +285,12 @@ test('@writes a stale second tab disconnects rather than appending a competing w
  await expect(other.getByRole('navigation',{name:'Main navigation'})).toBeVisible();
  await goNutrition(other);
  await openMealDraft(page);
- await page.getByLabel('Meal name',{exact:true}).fill('First fictional entry');
- await act(page,'Log meal').click();
+ await page.getByLabel('Food name',{exact:true}).fill('First fictional entry');
+ await act(page,'Save').click();
  await expect(page.getByText('First fictional entry',{exact:true})).toBeVisible();
  await openMealDraft(other);
- await other.getByLabel('Meal name',{exact:true}).fill('Stale fictional entry');
- await act(other,'Log meal').click();
+ await other.getByLabel('Food name',{exact:true}).fill('Stale fictional entry');
+ await act(other,'Save').click();
  await expect(connect(other)).toBeVisible();
  expect(mock.appendRows).toHaveLength(1);
  await tokenIsAbsent(other);
@@ -323,6 +323,39 @@ test('@writes an expired grant clears records and never accepts a subsequent mut
  await tokenIsAbsent(page);
 });
 
+for(const resumeEvent of ['pageshow','visibilitychange'] as const) {
+ test('@writes hides an expired journal on '+resumeEvent+' even if the timer was suspended',async({page,context})=>{
+  const mock=await setup(context,{writes:true,expiresIn:30});
+  const now=new Date('2026-12-04T12:00:00Z');
+  await page.clock.install({time:now});
+  await page.goto('/');
+  await connect(page).click();
+  await create(page).click();
+  const nav=page.getByRole('navigation',{name:'Main navigation'});
+  await expect(nav).toBeVisible();
+
+  // A fresh resume notification must not disconnect a current session either.
+  const resume=()=>page.evaluate((type)=>{
+   if(type==='pageshow')window.dispatchEvent(new PageTransitionEvent(type,{persisted:true}));
+   else document.dispatchEvent(new Event(type));
+  },resumeEvent);
+  await resume();
+  await expect(nav).toBeVisible();
+
+  // setSystemTime advances the wall clock without firing scheduled timers.
+  await page.clock.setSystemTime(new Date(+now+20_000));
+  await expect(nav).toBeVisible();
+  const before=mock.external.length;
+  await resume();
+  await expect(nav).toHaveCount(0);
+  await expect(connect(page)).toBeVisible();
+  await expect(page.getByText('Synthetic first account lunch',{exact:true})).toHaveCount(0);
+  expect(mock.external).toHaveLength(before);
+  expect(mock.appendRows).toHaveLength(0);
+  await tokenIsAbsent(page);
+ });
+}
+
 test('@writes blocks saving when a previously private workbook is shared',async({page,context})=>{
  const permissions:Options={writes:true,shared:false};
  const mock=await setup(context,permissions);
@@ -332,10 +365,10 @@ test('@writes blocks saving when a previously private workbook is shared',async(
  await expect(page.getByRole('navigation',{name:'Main navigation'})).toBeVisible();
  await goNutrition(page);
  await openMealDraft(page);
- await page.getByLabel('Meal name',{exact:true}).fill('Unsaved fictional lunch');
+ await page.getByLabel('Food name',{exact:true}).fill('Unsaved fictional lunch');
  permissions.shared=true;
  const beforeSave=mock.external.length;
- await act(page,'Log meal').click();
+ await act(page,'Save').click();
  await expect(connect(page)).toBeVisible();
  await expect(page.getByRole('navigation',{name:'Main navigation'})).toHaveCount(0);
  const attempts=mock.external.slice(beforeSave);

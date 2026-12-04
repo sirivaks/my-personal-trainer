@@ -48,7 +48,7 @@ test('private synthetic vertical slice persists, signs out and isolates two demo
   await tab(page, 'Home')
   await expect(page.locator('main')).toContainText(/3,?217/)
   await tab(page, 'Nutrition')
-  await expect(diaryEntry(page).filter({hasText:mealName})).toContainText('1.5 bowls')
+  await expect(diaryEntry(page).filter({hasText:mealName})).toContainText('35 kcal')
   await tab(page, 'Progress')
   await expect(page.locator('main')).toContainText(/(?:1 completed|completed\s*1|(?:1|one) workout)/i)
   await signOut(page)
@@ -379,8 +379,8 @@ test('nutrition keeps prior dates on an edited record without duplicating the se
   const date = page.getByLabel('Journal date',{exact:true});
   const meals = () => page.evaluate(() => JSON.parse(localStorage.getItem('eluniva:synthetic:data:v1:rowan')??'{}').meals??[]);
   await openMealDraft(page);
-  await page.getByLabel('Meal name',{exact:true}).fill('Synthetic dated meal');
-  await button(page,'Log meal').click();
+  await page.getByLabel('Food name',{exact:true}).fill('Synthetic dated meal');
+  await button(page,'Save').click();
   await expect(page.getByText('Meal logged.',{exact:true})).toBeVisible();
   const [original]=await meals();
   expect(original.date).toBe('2026-12-07');
@@ -390,13 +390,13 @@ test('nutrition keeps prior dates on an edited record without duplicating the se
   await date.fill('2026-12-09');
   await expect(button(page,'Back to demo day')).toHaveCount(0);
   await page.getByText('Other dates',{exact:true}).click();
-  await expect(entry.locator('time')).toHaveAttribute('datetime','2026-12-07');
   await openEntry(entry);
+  await expect(entry.locator('time')).toHaveAttribute('datetime','2026-12-07');
   await entry.getByRole('button',{name:'Edit',exact:true}).click();
-  await page.getByLabel('Portion (optional)',{exact:true}).fill('1 bowl');
-  await button(page,'Save edit').click();
+  await page.getByLabel('Calories (kcal)',{exact:true}).fill('42');
+  await button(page,'Save').click();
   await expect(page.getByText('Meal updated.',{exact:true})).toBeVisible();
-  expect(await meals()).toEqual([{...original,portion:'1 bowl'}]);
+  expect(await meals()).toEqual([{...original,calories:42}]);
 });
 
 test('changing the journal date pauses active training and cannot move a workout record',async({page})=>{
@@ -536,11 +536,11 @@ test('diary leads and planned choices never count as actual food',async({page})=
   await expect(diaryEntry(page)).toHaveCount(0);
   expect(await diaryEntry(diary).count()).toBe(0);
   await openMealDraft(page);
-  const name=page.getByLabel('Meal name',{exact:true});
+  const name=page.getByLabel('Food name',{exact:true});
   await expect(name).toBeFocused();
   await expect(name).toHaveValue('');
   await name.fill('Synthetic diary-only meal');
-  await button(page,'Log meal').click();
+  await button(page,'Save').click();
   await expect(diary.getByText('Synthetic diary-only meal',{exact:true})).toBeVisible();
   await page.reload();
   await tab(page,'Nutrition');
@@ -669,9 +669,7 @@ test('R08 R09 R10 diary preserves legacy slots, drafts recent foods, safely retr
   await expect(diary.getByRole('region',{name:'Unassigned',exact:true})).toContainText(legacy.name);
   await expect(page.getByLabel('Journal date',{exact:true})).toHaveValue('2026-12-07');
   await openMealDraft(page,'breakfast');
-  await page.getByLabel('Meal name',{exact:true}).fill('Synthetic unsweetened tea');
-  await page.getByLabel('Portion (optional)',{exact:true}).fill('1 cup');
-  await page.getByText('Optional nutrition values',{exact:true}).click();
+  await page.getByLabel('Food name',{exact:true}).fill('Synthetic unsweetened tea');
   await page.getByLabel('Calories (kcal)',{exact:true}).fill('0');
   await page.evaluate(key=>{
     const original=Storage.prototype.setItem;
@@ -680,11 +678,11 @@ test('R08 R09 R10 diary preserves legacy slots, drafts recent foods, safely retr
       return original.call(this,k,v);
     };
   },key);
-  await button(page,'Log meal').click();
+  await button(page,'Save').click();
   await expect(page.getByRole('alert')).toContainText('Meal was not saved.');
   expect(await entries()).toEqual([legacy]);
-  await expect(page.getByLabel('Meal name',{exact:true})).toHaveValue('Synthetic unsweetened tea');
-  await button(page,'Log meal').click();
+  await expect(page.getByLabel('Food name',{exact:true})).toHaveValue('Synthetic unsweetened tea');
+  await button(page,'Save').click();
   const breakfast=diary.getByRole('region',{name:'Breakfast',exact:true});
   await expect(diaryEntry(breakfast)).toHaveCount(1);
   const first=(await entries()).find((m:{id:string})=>m.id!==legacy.id);
@@ -697,16 +695,11 @@ test('R08 R09 R10 diary preserves legacy slots, drafts recent foods, safely retr
   await button(dinner,'Add food to dinner').click();
   await button(dinner,first.name).click();
   expect(await entries()).toHaveLength(2);
-  await expect(page.getByLabel('Meal name',{exact:true})).toBeFocused();
-  const portion=page.getByLabel('Portion (optional)',{exact:true});
-  await expect(portion).toHaveValue('1 cup');
-  await portion.fill('2 cups');
-  await button(page,'Save repeat').click();
-  await expect(page.getByRole('alert')).toContainText(/Confirm the nutrition values/);
-  await page.getByLabel('These nutrition values apply to the edited portion.').check();
-  await button(page,'Save repeat').click();
+  await expect(page.getByLabel('Food name',{exact:true})).toBeFocused();
+  await expect(page.getByLabel('Calories (kcal)',{exact:true})).toHaveValue('0');
+  await button(page,'Save').click();
   const repeated=diaryEntry(dinner);
-  await expect(repeated).toContainText('2 cups');
+  await expect(repeated).toContainText('0 kcal');
   const repeat=(await entries()).find((m:{date:string})=>m.date==='2026-12-09');
   expect(repeat).toMatchObject({mealSlot:'dinner',calories:0});
   expect(repeat.id).not.toBe(first.id);
@@ -715,7 +708,7 @@ test('R08 R09 R10 diary preserves legacy slots, drafts recent foods, safely retr
   await page.getByText('Optional nutrition values',{exact:true}).click();
   await page.getByLabel('Calories (kcal)',{exact:true}).fill('45');
   await page.getByLabel('Protein (g)',{exact:true}).fill('6.25');
-  await button(page,'Save edit').click();
+  await button(page,'Save').click();
   await expect(repeated).toContainText('45 kcal');
   expect((await entries()).find((m:{date:string})=>m.date==='2026-12-09')).toMatchObject({id:repeat.id,calories:45});
   await tab(page,'Home');

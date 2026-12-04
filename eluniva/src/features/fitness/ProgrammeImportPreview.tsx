@@ -2,10 +2,11 @@ import { useId, useRef, useState } from 'react'
 import type { ImportedProgrammeActivation } from '../../data/importedProgrammeLocal'
 import type { ImportedWorkoutTemplate } from '../../domain/programmeImport'
 import { parseProgrammeImport, projectProgrammeImport } from '../../domain/programmeImport'
+import { readSyntheticProgrammePackage } from '../../data/programmePackage'
 import './programme-import-preview.css'
 
-// This fixture is deliberately unrelated to any founder programme. The hosted
-// app never exposes a file input or parses user-supplied programme text.
+// This fixture is deliberately unrelated to any founder programme. File choice
+// is separately available only in development against the simulated workbook.
 const drill={kind:'session',templateId:'circuit'}
 const recovery={kind:'recovery',templateId:'easy-movement'}
 const rest={kind:'rest'}
@@ -55,7 +56,12 @@ export function ProgrammeImportPreview({defaultStartDate,existingDates,active,ac
 }) {
   const startId=useId()
   const [startDate,setStartDate]=useState(defaultStartDate)
-  const [loaded,setLoaded]=useState(false)
+  const [source,setSource]=useState<string|null>(null)
+  const [reading,setReading]=useState(false)
+  const [fileError,setFileError]=useState('')
+  const allowFixtureFile=import.meta.env.DEV&&sheetsRehearsal&&!active&&!!activate
+  const loaded=source!==null
+  const sampleLoaded=source===programmeJson
   const [confirm,setConfirm]=useState(false)
   const [pending,setPending]=useState(false)
   const [failure,setFailure]=useState(false)
@@ -63,9 +69,9 @@ export function ProgrammeImportPreview({defaultStartDate,existingDates,active,ac
   let problem=''
   let preview:ReturnType<typeof projectProgrammeImport>|undefined
   let programme:ReturnType<typeof parseProgrammeImport>|undefined
-  if(loaded){
+  if(source!==null){
     try {
-      programme=parseProgrammeImport(programmeJson)
+      programme=parseProgrammeImport(source)
     } catch {
       problem='The fictional programme could not be validated. Nothing was saved.'
     }
@@ -73,15 +79,15 @@ export function ProgrammeImportPreview({defaultStartDate,existingDates,active,ac
       try{
         preview=projectProgrammeImport(programme,startDate)
       } catch {
-        problem='Choose a valid start date that leaves room for all five weeks. Nothing was saved.'
+        problem='Choose a valid start date that leaves room for the full schedule. Nothing was saved.'
       }
     }
   }
   const collisions=preview?.filter(day=>existingDates.has(day.date))??[]
   async function confirmActivation(){
-    if(!activate||active||write.current||!confirm||!preview?.length||collisions.length)return
+    if(!activate||active||source===null||reading||write.current||!confirm||!preview?.length||collisions.length)return
     write.current=true;setPending(true);setFailure(false)
-    try{await activate(programmeJson,startDate);setConfirm(false)}
+    try{await activate(source,startDate);setConfirm(false)}
     catch{setFailure(true)}
     finally{write.current=false;setPending(false)}
   }
@@ -92,7 +98,25 @@ export function ProgrammeImportPreview({defaultStartDate,existingDates,active,ac
       <p role="status">Fictional programme active from <time dateTime={active.startDate}>{dateText(active.startDate)}</time>.</p>
       {onOpenWeek&&<button type="button" className="fit-link" onClick={()=>onOpenWeek(active.startDate)}>Open imported training week</button>}
     </section>}
-    <button type="button" className="fit-link" aria-expanded={loaded} aria-controls={startId+"-content"} disabled={pending} onClick={()=>{setLoaded(open=>!open);setConfirm(false);setFailure(false)}}>{loaded?'Clear sample programme':'Load sample programme'}</button>
+    <button type="button" className="fit-link" aria-expanded={sampleLoaded} aria-controls={startId+"-content"} disabled={pending||reading} onClick={()=>{setSource(sampleLoaded?null:programmeJson);setFileError('');setConfirm(false);setFailure(false)}}>{sampleLoaded?'Clear sample programme':'Load sample programme'}</button>
+    {allowFixtureFile&&<div className="fit-programme-file">
+      <label htmlFor={startId+'-file'}>Choose a fictional programme JSON file</label>
+      <input id={startId+'-file'} type="file" accept=".json,application/json" disabled={pending||reading}
+        aria-invalid={!!fileError} aria-describedby={fileError?startId+'-file-error':undefined}
+        onChange={event=>{
+          const file=event.currentTarget.files?.[0]
+          event.currentTarget.value=''
+          if(!file||write.current||reading)return
+          setReading(true);setSource(null);setConfirm(false);setFailure(false);setFileError('')
+          void readSyntheticProgrammePackage(file).then(result=>setSource(result.canonicalSource))
+            .catch(error=>setFileError(error instanceof Error?error.message:'The fictional programme could not be read.'))
+            .finally(()=>setReading(false))
+        }}/>
+      {reading&&<p role="status">Checking the fictional programme…</p>}
+      {fileError&&<p id={startId+'-file-error'} role="alert" className="fit-error">{fileError} Nothing was saved.</p>}
+      {loaded&&!sampleLoaded&&<button type="button" className="fit-link" disabled={pending||reading}
+        onClick={()=>{setSource(null);setConfirm(false);setFileError('')}}>Clear chosen programme</button>}
+    </div>}
     <div id={startId+"-content"} hidden={!loaded}>
     {programme&&<>
       <label htmlFor={startId}>Preview start date</label>

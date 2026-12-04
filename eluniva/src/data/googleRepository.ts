@@ -45,7 +45,16 @@ export function openGoogleRepository(clientId:string,requestWrites=false,request
  const emit=(a:Account|null)=>listeners.forEach(fn=>fn(a));
  function disconnect(){
   pending?.abort();pending=undefined;session=undefined;context=null;admittedBinding=undefined;
-  if(timer!==undefined)window.clearTimeout(timer);timer=undefined;emit(null);
+  if(timer!==undefined)window.clearTimeout(timer);
+  timer=undefined;
+  window.removeEventListener('pageshow',expireGrantIfStale);
+  document.removeEventListener('visibilitychange',expireGrantIfStale);
+  emit(null);
+ }
+ // Backgrounded pages and the back-forward cache can suspend timers. Recheck
+ // the wall clock on resume without acquiring a token or retaining a snapshot.
+ function expireGrantIfStale(){
+  if(session&&Date.now()>=session.expiresAt)disconnect();
  }
  const remembered=(id:string)=>{
   const value=localStorage.getItem(prefix+id);return safeId(value)?value:null;
@@ -100,7 +109,7 @@ export function openGoogleRepository(clientId:string,requestWrites=false,request
  return {
   mode:'sheets', readOnly:!writeEnabled,
   prepareSheets:()=>preloadGoogle(planRehearsal),
-  account:async()=>context&&session?session.account:null,
+  account:async()=>{expireGrantIfStale();return context&&session?session.account:null;},
   authorizeSheets:async()=>{
    disconnect();creationState='ready';
    const controller=new AbortController();pending=controller;
@@ -109,6 +118,8 @@ export function openGoogleRepository(clientId:string,requestWrites=false,request
     if(pending!==controller||controller.signal.aborted)throw new Error('Google session changed.');
     if(planRehearsal&&(grant.accessToken!==REHEARSAL_TOKEN||!isPlanScope({subject:grant.account.id,sheetId:'fixture-pending'})))throw new Error('The fixture account could not be verified.');
     session=grant;timer=window.setTimeout(()=>{if(session===grant)disconnect();},Math.max(0,grant.expiresAt-Date.now()));
+    window.addEventListener('pageshow',expireGrantIfStale);
+    document.addEventListener('visibilitychange',expireGrantIfStale);
     const previous=await discover(grant);
     if(!previous)return null;
     return await activate(grant,previous);

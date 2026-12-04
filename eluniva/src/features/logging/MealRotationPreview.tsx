@@ -1,21 +1,22 @@
 import { useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import {
   ROTATION_WEEKDAYS, createMealRotation, resolveMealRotationDay, swapPlannedMeal,
-  type Recipe, type RotationDay,
+  type PlannedNutrition, type Recipe, type RotationDay,
 } from '../../domain/mealRotation';
 import { MEAL_SLOTS, type MealSlot } from '../../domain/models';
 import {
   deleteRotationRecipe, MAX_ROTATION_MENUS, MAX_ROTATION_RECIPES, putRotationRecipe, readLocalMealRotation,
   writeLocalMealRotation, type MealRotationPlan, type RotationRead,
 } from '../../data/localMealRotation';
+import './planned-menu.css';
 
 const flexible: RotationDay = { kind: 'flexible' };
 // A fictional, opt-in example, not a configured plan for a personal profile.
 const example = createMealRotation({
   recipes: [
-    { id: 'fruit-oats', name: 'Fruit and oats', portion: '1 bowl', method: 'Stir cooked oats with chopped fruit.' },
-    { id: 'carrot-soup', name: 'Carrot soup', portion: '1 cup', method: 'Simmer carrots until tender, then blend.' },
-    { id: 'bean-wrap', name: 'Bean and cucumber wrap', portion: '1 wrap', method: 'Fold cooked beans and cucumber into a wrap.' },
+    { id: 'fruit-oats', name: 'Fruit and oats', portion: '1 bowl', method: 'Stir cooked oats with chopped fruit.', nutrition: { calories: 290, protein: 8, carbs: 48, fat: 7, fibre: 6, source: 'Fictional recipe fixture' } },
+    { id: 'carrot-soup', name: 'Carrot soup', portion: '1 cup', method: 'Simmer carrots until tender, then blend.', nutrition: { calories: 160, protein: 4, carbs: 24, fat: 5, fibre: 5, source: 'Fictional recipe fixture' } },
+    { id: 'bean-wrap', name: 'Bean and cucumber wrap', portion: '1 wrap', method: 'Fold cooked beans and cucumber into a wrap.', nutrition: { calories: 330, protein: 13, carbs: 52, fat: 8, fibre: 9, source: 'Fictional recipe fixture' } },
   ],
   menus: [
     { id: 'garden', name: 'Garden menu', meals: { lunch: 'carrot-soup', dinner: 'bean-wrap' } },
@@ -35,6 +36,17 @@ const getLocalPlan = (owner: string): RotationRead | null => {
 const mealLabel: Record<MealSlot, string> = { breakfast: 'Breakfast', lunch: 'Lunch', dinner: 'Dinner', snack: 'Snacks' };
 const dayLabel = new Intl.DateTimeFormat('en-GB', { dateStyle: 'long', timeZone: 'UTC' });
 
+const nutrientFields = [
+  ['calories', 'Energy', 'kcal'], ['protein', 'Protein', 'g'], ['carbs', 'Carbs', 'g'], ['fat', 'Fat', 'g'], ['fibre', 'Fibre', 'g'],
+] as const;
+function PlannedNutrients({ values }: { values: PlannedNutrition }) {
+  return <>
+    <dl className="meal-plan-nutrients">{nutrientFields.map(([key, label, unit]) => values[key] === undefined ? null :
+      <div key={key}><dt>{label}</dt><dd>{values[key]} {unit}</dd></div>)}</dl>
+    <p className="meal-plan-source">Source: {values.source}</p>
+  </>;
+}
+
 export type RehearsalRotation = { plan: MealRotationPlan|null; save: (previous:MealRotationPlan|null,next:MealRotationPlan)=>Promise<MealRotationPlan> };
 
 export function MealRotationPreview({ date, owner, fallback, onDraft, actionsDisabled = false, rehearsal }: {
@@ -45,6 +57,8 @@ export function MealRotationPreview({ date, owner, fallback, onDraft, actionsDis
   const picker = useRef<HTMLSelectElement>(null);
   const dayHeading = useRef<HTMLHeadingElement>(null);
   const slotButton = useRef<HTMLButtonElement | null>(null);
+  const slotDisclosures = useRef<Partial<Record<MealSlot, HTMLElement>>>({});
+  const unplannedSummary = useRef<HTMLElement>(null);
   const [swap, setSwap] = useState<{ date: string; slot: MealSlot } | null>(null);
   if (swap && swap.date !== date) setSwap(null);
   const activeSlot = swap?.date === date ? swap.slot : null;
@@ -97,14 +111,80 @@ export function MealRotationPreview({ date, owner, fallback, onDraft, actionsDis
     setMenuName(menu?.name ?? '');
     setMenuMeals(menu?.meals ?? {});
   }
-  function closeSwap() {
+  function closeSwap(slot = activeSlot) {
     setSwap(null);
     setRecipeId('');
     const returnTo = slotButton.current;
     requestAnimationFrame(() => {
       if (returnTo?.isConnected) returnTo.focus();
-      else dayHeading.current?.focus();
+      else (slot && slotDisclosures.current[slot] || unplannedSummary.current || dayHeading.current)?.focus();
     });
+  }
+  const filledSlots = MEAL_SLOTS.filter(slot => plan?.meals[slot]);
+  const emptySlots = MEAL_SLOTS.filter(slot => !plan?.meals[slot]);
+  function renderSlot(slot: MealSlot) {
+    if (!plan || !rotation || !configured) return null;
+    const recipe = plan.meals[slot];
+    const changed = swaps.some(value => value.date === date && value.slot === slot);
+    const canChoose = rotation.recipes.some(value => value.id !== recipe?.id);
+    const calories = recipe?.nutrition?.calories;
+    const options = <>
+      <div className="row meal-plan-actions">
+        {canChoose && <button type="button" className="secondary" disabled={pending || actionsDisabled}
+          aria-label={(recipe ? 'Swap ' : 'Choose ') + mealLabel[slot].toLowerCase()}
+          aria-expanded={activeSlot === slot} aria-controls={activeSlot === slot ? pickerId : undefined}
+          onClick={event => {
+            if (activeSlot === slot) { closeSwap(); return; }
+            slotButton.current = event.currentTarget;
+            setRecipeId('');
+            setSwap({ date, slot });
+          }}>{recipe ? 'Swap' : 'Choose recipe'}</button>}
+        {changed && <button className="secondary" type="button" disabled={pending || actionsDisabled}
+          aria-label={'Reset ' + mealLabel[slot].toLowerCase() + ' change'}
+          onClick={event => {
+            slotButton.current = event.currentTarget.parentElement?.querySelector('button[aria-expanded]') ?? null;
+            void persist(() => ({ ...configured, rotation, swaps: swapPlannedMeal(rotation, swaps, date, slot, null) }), () => closeSwap(slot));
+          }}>Reset</button>}
+        {recipe && <button className="secondary" type="button" disabled={pending || actionsDisabled}
+          aria-label={'Draft ' + mealLabel[slot].toLowerCase() + ' log'}
+          onClick={event => onDraft(slot, recipe, event.currentTarget)}>Draft log</button>}
+      </div>
+      {activeSlot === slot && <form id={pickerId} key={date + ':' + slot} onSubmit={event => {
+        event.preventDefault();
+        if (recipeId) void persist(() => ({ ...configured, rotation, swaps: swapPlannedMeal(rotation, swaps, date, slot, recipeId) }), () => closeSwap(slot));
+      }}>
+        <fieldset disabled={pending || actionsDisabled}>
+          <label>{mealLabel[slot]} recipe for {dayLabel.format(new Date(date + 'T12:00Z'))}
+            <select ref={picker} value={recipeId} onChange={event => setRecipeId(event.currentTarget.value)}>
+              <option value="">Choose…</option>
+              {rotation.recipes.filter(value => value.id !== recipe?.id).map(value => <option key={value.id} value={value.id}>{value.name}</option>)}
+            </select>
+          </label>
+          <div className="row">
+            <button type="submit" disabled={!recipeId}>Save change</button>
+            <button type="button" className="secondary" onClick={() => closeSwap(slot)}>Cancel</button>
+          </div>
+        </fieldset>
+      </form>}
+    </>;
+    return <section className={'meal-plan-slot' + (recipe ? ' meal-plan-filled' : ' meal-plan-empty')} key={date + ':' + slot} aria-label={mealLabel[slot]}>
+      <h4>{mealLabel[slot]}</h4>
+      <p className="meal-plan-recipe-name">{recipe?.name ?? 'Nothing planned'}</p>
+      {recipe && <div className="meal-plan-portion">
+        <p>{recipe.portion ? <>Portion: <strong>{recipe.portion}</strong></> : 'Portion not listed'}</p>
+        {calories !== undefined && <p className="meal-plan-energy"><strong>{calories} kcal</strong> planned</p>}
+      </div>}
+      {changed && <p className="meal-plan-date">Changed for this date</p>}
+      {recipe ? <details className="meal-plan-recipe-details"><summary ref={element => {
+        if (element) slotDisclosures.current[slot] = element;
+        else delete slotDisclosures.current[slot];
+      }}>Recipe and options</summary>
+        <p>{recipe.method}</p>
+        {recipe.nutrition ? <><h5>Nutrition for the listed portion</h5><PlannedNutrients values={recipe.nutrition} /></>
+          : <p className="meal-plan-source">Nutrition not listed.</p>}
+        {options}
+      </details> : options}
+    </section>;
   }
   return <div className="meal-rotation-trial">
     {!saved && <p role="alert">The meal plan could not be read safely. No changes were made.</p>}
@@ -120,65 +200,24 @@ export function MealRotationPreview({ date, owner, fallback, onDraft, actionsDis
       </details>
     </> : <>
       <section aria-label="Menu for the selected day" className="meal-plan-day">
-        <p className="small"><time dateTime={date}>{dayLabel.format(new Date(date + 'T12:00Z'))}</time></p>
-        <h3 ref={dayHeading} tabIndex={-1}>{plan.weekday}: {plan.menu?.name ?? 'Flexible day'}</h3>
+        <header className="meal-plan-title">
+          <p className="meal-plan-kicker">Daily menu</p>
+          <h3 ref={dayHeading} tabIndex={-1}>{plan.weekday}: {plan.menu?.name ?? 'Flexible day'}</h3>
+          <p className="meal-plan-date"><time dateTime={date}>{dayLabel.format(new Date(date + 'T12:00Z'))}</time></p>
+        </header>
         {plan.day.kind === 'flexible' && <p>Choose a recipe for any slot you’d like to plan.</p>}
-        {configured.targets && <details>
+        {configured.targets && <details className="meal-plan-targets">
           <summary>Planned nutrition targets</summary>
-          <dl>{([['calories','Energy','kcal'],['protein','Protein','g'],['carbs','Carbs','g'],['fat','Fat','g'],['fibre','Fibre','g']] as const)
-            .map(([key,label,unit]) => configured.targets?.[key] === undefined ? null :
-              <div key={key}><dt>{label}</dt><dd>{configured.targets[key]} {unit}</dd></div>)}</dl>
-          <p className="small">Source: {configured.targets.source}</p>
+          <PlannedNutrients values={configured.targets} />
         </details>}
-        {MEAL_SLOTS.map(slot => {
-          const recipe = plan.meals[slot];
-          const changed = swaps.some(value => value.date === date && value.slot === slot);
-          const canChoose = rotation.recipes.some(value => value.id !== recipe?.id);
-          return <section className="meal-plan-slot" key={slot} aria-label={mealLabel[slot]}>
-            <h4>{mealLabel[slot]}</h4>
-            <p>{recipe?.name ?? 'Nothing planned'}</p>
-            {recipe?.portion && <p className="small">Portion: {recipe.portion}</p>}
-            {rehearsal&&recipe&&<details><summary>Recipe directions</summary><p>{recipe.method}</p></details>}
-            {changed && <p className="small">Changed for this date</p>}
-            <div className="row">
-              {canChoose && <button type="button" className="secondary" disabled={pending || actionsDisabled}
-                aria-label={(recipe ? 'Swap ' : 'Choose ') + mealLabel[slot].toLowerCase()}
-                aria-expanded={activeSlot === slot} aria-controls={activeSlot === slot ? pickerId : undefined}
-                onClick={event => {
-                  if (activeSlot === slot) { closeSwap(); return; }
-                  slotButton.current = event.currentTarget;
-                  setRecipeId('');
-                  setSwap({ date, slot });
-                }}>{recipe ? 'Swap' : 'Choose recipe'}</button>}
-              {changed && <button className="secondary" type="button" disabled={pending || actionsDisabled}
-                aria-label={'Reset ' + mealLabel[slot].toLowerCase() + ' change'}
-                onClick={event => {
-                  slotButton.current = event.currentTarget.parentElement?.querySelector('button[aria-expanded]') ?? null;
-                  void persist(() => ({ ...configured, rotation, swaps: swapPlannedMeal(rotation, swaps, date, slot, null) }), closeSwap);
-                }}>Reset</button>}
-              {recipe && <button className="secondary" type="button" disabled={pending || actionsDisabled}
-                aria-label={'Draft ' + mealLabel[slot].toLowerCase() + ' log'}
-                onClick={event => onDraft(slot, recipe, event.currentTarget)}>Draft log</button>}
-            </div>
-            {activeSlot === slot && <form id={pickerId} key={date + ':' + slot} onSubmit={event => {
-              event.preventDefault();
-              if (recipeId) void persist(() => ({ ...configured, rotation, swaps: swapPlannedMeal(rotation, swaps, date, slot, recipeId) }), closeSwap);
-            }}>
-              <fieldset disabled={pending || actionsDisabled}>
-                <label>{mealLabel[slot]} recipe for {dayLabel.format(new Date(date + 'T12:00Z'))}
-                  <select ref={picker} value={recipeId} onChange={event => setRecipeId(event.currentTarget.value)}>
-                    <option value="">Choose…</option>
-                    {rotation.recipes.filter(value => value.id !== recipe?.id).map(value => <option key={value.id} value={value.id}>{value.name}</option>)}
-                  </select>
-                </label>
-                <div className="row">
-                  <button type="submit" className="secondary" disabled={!recipeId}>Save change</button>
-                  <button type="button" className="secondary" onClick={closeSwap}>Cancel</button>
-                </div>
-              </fieldset>
-            </form>}
-          </section>;
-        })}
+        {plan.day.kind === 'flexible' || !filledSlots.length
+          ? MEAL_SLOTS.map(renderSlot)
+          : <>{filledSlots.map(renderSlot)}
+            {emptySlots.length > 0 && <details className="meal-plan-unplanned" key={date}>
+              <summary ref={unplannedSummary}>{emptySlots.length === 1 ? 'Unplanned meal' : 'Unplanned meals'} <span>({emptySlots.length})</span></summary>
+              <div>{emptySlots.map(renderSlot)}</div>
+            </details>}
+          </>}
       </section>
       <details key="edit" className="meal-plan-settings">
         <summary>Edit meal plan</summary>
@@ -221,14 +260,17 @@ export function MealRotationPreview({ date, owner, fallback, onDraft, actionsDis
           </li>)}</ul>
           <form onSubmit={event => {
             event.preventDefault();
-            const { portion, ...recipe } = recipeDraft;
+            const { portion, nutrition, ...recipe } = recipeDraft;
+            const original = rotation.recipes.find(value => value.id === recipe.id);
+            const keepNutrition = nutrition && original?.portion === (portion?.trim() || undefined) && original?.method === recipe.method.trim();
             void persist(() => putRotationRecipe(configured, { ...recipe, id: recipe.id || crypto.randomUUID(),
-              ...(portion?.trim() ? { portion: portion.trim() } : {}) }), () => setRecipeDraft(blankRecipe));
+              ...(portion?.trim() ? { portion: portion.trim() } : {}), ...(keepNutrition ? { nutrition } : {}) }), () => setRecipeDraft(blankRecipe));
           }}>
             <fieldset disabled={pending || actionsDisabled}>
               <legend>{recipeDraft.id ? 'Edit a fictional recipe' : 'Add a fictional recipe'}</legend>
               <label>Recipe name<input value={recipeDraft.name} required maxLength={80} onChange={event => setRecipeDraft({ ...recipeDraft, name: event.currentTarget.value })} /></label>
               <label>Recipe portion (optional)<input value={recipeDraft.portion ?? ''} maxLength={60} onChange={event => setRecipeDraft({ ...recipeDraft, portion: event.currentTarget.value })} /></label>
+              {recipeDraft.nutrition && <p className="meal-plan-source">Changing the portion or recipe method clears its unverified nutrition values.</p>}
               <label>Recipe method<textarea value={recipeDraft.method} required maxLength={800} onChange={event => setRecipeDraft({ ...recipeDraft, method: event.currentTarget.value })} /></label>
               <button className="secondary" type="submit" disabled={!recipeDraft.id && rotation.recipes.length >= MAX_ROTATION_RECIPES}>Save recipe</button>
               {recipeDraft.id && <button className="secondary" type="button" onClick={() => setRecipeDraft(blankRecipe)}>Cancel recipe edit</button>}
