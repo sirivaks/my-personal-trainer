@@ -243,7 +243,7 @@ function Progress({snapshot}:{snapshot:Snapshot}){
  const observed=[...new Set([...snapshot.meals,...snapshot.workouts,...snapshot.steps].map(r=>r.date))].sort().reverse();
  const complete=countFinishedWorkouts(snapshot.workouts);
  const protein=summarizeNutrient(snapshot.meals,'protein');
- return <section className="el-section"><p className="el-kicker">The record</p><h1>Progress</h1>
+ return <section className="el-section el-progress"><p className="el-kicker">The record</p><h1>Progress</h1>
   <p>{observed.length?observed.length+(observed.length===1?' day':' days')+' with records. This is coverage, not a trend.':'No saved records yet. Missing days are not scored.'}</p>
   <ul className="el-agenda"><li><span>Workouts</span><span>{complete} completed or modified</span></li><li><span>Meal logs</span><span>{snapshot.meals.length}</span></li><li><span>Protein</span><span>{protein.subtotal===null?coverageNote(protein):formatNutrientSubtotal(protein,'g')+' · '+coverageNote(protein)}</span></li><li><span>Steps</span><span>{snapshot.steps.length?snapshot.steps.reduce((sum,r)=>sum+r.steps,0).toLocaleString()+' from '+snapshot.steps.length+' manually logged days':'No manual step records'}</span></li></ul>
   {observed.length>0&&<><h2>Recorded dates</h2><ul>{observed.map(day=><li key={day}><time dateTime={day}>{dateLabel(day)}</time></li>)}</ul></>}

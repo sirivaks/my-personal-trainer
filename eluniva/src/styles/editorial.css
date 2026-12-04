@@ -83,3 +83,6 @@ nav button{border-radius:0}
 
 /* Connected-plan summaries are compact and separate from recorded daily totals. */
 .el-pilot-menu-summary{display:block;margin-top:4px;color:var(--el-muted);font-size:var(--el-label-size);line-height:1.4}
+
+/* Keep the single-word Progress title intact at narrow, enlarged text sizes. */
+.el-progress h1{font-size:min(var(--el-display-size),19vw);overflow-wrap:normal}
