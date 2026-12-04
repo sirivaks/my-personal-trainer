@@ -1,3 +1,4 @@
+import {openMacPlanLinkRepository,type MacPlanLink} from './macPlanLinkRepository';
 import {openLiveSyntheticPlanRepository} from './liveSyntheticPlanRepository';
 import {openGoogleRepository} from './googleRepository';
 import type {MealRotationPlan} from './localMealRotation';
@@ -16,6 +17,7 @@ export interface Repository extends RecordStore, SessionAccess {
  activateImportedProgramme?:(account:string,source:string,startDate:string)=>Promise<RepositorySnapshot>;
  saveNutritionPlan?:(account:string,previous:MealRotationPlan|null,next:MealRotationPlan)=>Promise<RepositorySnapshot>;
  planRehearsal?:true;
+ macPlanLink?:MacPlanLink;
  liveSyntheticPlanQa?:true;
  mode:'local'|'supabase'|'sheets';
  readOnly?:boolean;
@@ -160,6 +162,13 @@ function makeSupabase(url:string,key:string):Repository {
 }
 export function openRepository():Repository {
  const mode=import.meta.env.VITE_ELUNIVA_BACKEND?.trim();
+ if(import.meta.env.VITE_ELUNIVA_MAC_PLAN_LINK_QA==='true'){
+  const id=import.meta.env.VITE_GOOGLE_CLIENT_ID?.trim(),key=import.meta.env.VITE_ELUNIVA_PICKER_BROWSER_KEY?.trim();
+  if(mode!=='google-sheets'||!id||!key||import.meta.env.VITE_ELUNIVA_SYNTHETIC_WRITES==='true'||
+    import.meta.env.VITE_ELUNIVA_PLAN_REHEARSAL==='true'||import.meta.env.VITE_ELUNIVA_LIVE_SYNTHETIC_PLAN_QA==='true')
+   throw new Error('Mac plan linking test is not configured.');
+  return openMacPlanLinkRepository(id,key);
+ }
  if(import.meta.env.VITE_ELUNIVA_LIVE_SYNTHETIC_PLAN_QA==='true'){
   const id=import.meta.env.VITE_GOOGLE_CLIENT_ID?.trim();
   if(mode!=='google-sheets'||!id||!allowedLiveSyntheticPlanOrigin(window.location.origin,id,import.meta.env.DEV)||

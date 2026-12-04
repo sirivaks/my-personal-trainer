@@ -12,7 +12,7 @@ import {
 type AdmittedGrant = Readonly<{ session: LiveSyntheticPlanSession; accessToken: string }>;
 const metadataFields = 'id,name,mimeType,trashed,ownedByMe,isAppAuthorized,shared,permissions(type,role,deleted),appProperties';
 
-export async function boundedJson(response: Response, limit: number): Promise<unknown> {
+export async function boundedText(response: Response, limit: number): Promise<string> {
   const announced = Number(response.headers.get('content-length') ?? '0');
   if (!response.ok || !response.body || !Number.isFinite(announced) || announced > limit) {
     void response.body?.cancel().catch(() => {});
@@ -31,13 +31,18 @@ export async function boundedJson(response: Response, limit: number): Promise<un
       pieces.push(decoder.decode(chunk.value, { stream: true }));
     }
     pieces.push(decoder.decode());
-    return JSON.parse(pieces.join(''));
+    return pieces.join('');
   } catch {
     void reader.cancel().catch(() => {});
     throw new Error('Private plan response unavailable.');
   } finally {
     reader.releaseLock();
   }
+}
+
+export async function boundedJson(response:Response,limit:number):Promise<unknown> {
+  try{return JSON.parse(await boundedText(response,limit));}
+  catch{throw new Error('Private plan response unavailable.');}
 }
 
 export function makeGoogleLiveSyntheticPlanReader(

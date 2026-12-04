@@ -17,3 +17,8 @@ export function allowedSheetsPlanRehearsal(origin:string, clientId:string, devel
 export function allowedLiveSyntheticPlanOrigin(origin:string,clientId:string,development:boolean):boolean {
  return development&&origin===MAC_QA_ORIGIN&&allowedGooglePilotOrigin(origin,clientId,development);
 }
+
+/** Keep the file chooser off the shared/private Sites build and production. */
+export function allowMacPlanLinkOrigin(origin:string,clientId:string,development:boolean):boolean {
+ return allowedLiveSyntheticPlanOrigin(origin,clientId,development);
+}
