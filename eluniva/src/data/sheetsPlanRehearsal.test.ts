@@ -3,6 +3,7 @@ import { ROTATION_WEEKDAYS } from '../domain/mealRotation';
 import { makeGoogleSheetsStore, type SheetsContext } from './googleSheets';
 import { decodeSheets, SHEETS_HEADER } from './sheetsCodec';
 import { PLAN_ID, REHEARSAL_TOKEN, planEnvelope, type PlanKind } from './sheetsPlanRehearsal';
+import { verifySyntheticArchiveRoundTrip } from './syntheticRecovery';
 
 const date = '2026-12-14';
 const programme = {
@@ -27,6 +28,11 @@ const plan = { rotation, swaps: [{ date, slot: 'lunch', recipeId: 'lime' }] };
 const envelope = (scope: SheetsContext, kind: PlanKind, plan: unknown) => ({
   id: PLAN_ID[kind], version: 1, environment: 'synthetic-sheets-rehearsal', owner: scope.subject, workbook: scope.sheetId, plan,
 });
+function deferred() {
+  let resolve!: () => void;
+  const promise = new Promise<void>(done => { resolve = done; });
+  return { promise, resolve };
+}
 function fixture() {
   const controller = new AbortController();
   const scope: SheetsContext = {
@@ -120,5 +126,52 @@ describe('isolated Sheets plan envelopes', () => {
     } } };
     await expect(store.saveRehearsalPlan(f.scope.subject,'nutritionPlan',large)).rejects.toMatchObject({code:'schema'});
     expect(f.posts()).toBe(0);
+  });
+
+  it('exports a detached fixture snapshot without credentials and refuses to silently downgrade it to a legacy archive', async () => {
+    const f = fixture();
+    const store = f.store();
+    await store.read(f.scope.subject);
+    const value = planEnvelope('nutritionPlan', f.scope, envelope(f.scope,'nutritionPlan',plan));
+    await store.saveRehearsalPlan(f.scope.subject,'nutritionPlan',value);
+    const exported = await store.exportSnapshot(f.scope.subject);
+    expect(exported).toMatchObject({
+      schemaVersion: 1,
+      records: { meals: [], rehearsalPlans: { nutritionPlan: value } },
+    });
+    const archive = JSON.stringify(exported);
+    expect(archive).not.toContain(REHEARSAL_TOKEN);
+    expect(archive).not.toMatch(/accessToken|expiresAt|"signal"|authorization/i);
+    expect(() => verifySyntheticArchiveRoundTrip(archive)).toThrow(/No records were changed/);
+    delete exported.records.rehearsalPlans;
+    expect((await store.read(f.scope.subject)).rehearsalPlans?.nutritionPlan).toEqual(value);
+    expect(f.posts()).toBe(1);
+  });
+
+  it.each([
+    { subject: 'fixture-b', sheetId: 'fixture-book-b' },
+    { subject: 'fixture-a', sheetId: 'fixture-book-b' },
+  ])('withholds a pending fixture export after switching to $subject/$sheetId', async changed => {
+    const f = fixture();
+    const store = f.store();
+    await store.read(f.scope.subject);
+    const value = planEnvelope('nutritionPlan', f.scope, envelope(f.scope,'nutritionPlan',plan));
+    await store.saveRehearsalPlan(f.scope.subject,'nutritionPlan',value);
+    const started = deferred();
+    const released = deferred();
+    f.transport.mockImplementationOnce(async () => {
+      started.resolve();
+      await released.promise;
+      return new Response(JSON.stringify({values:f.cells}));
+    });
+    const pending = store.exportSnapshot(f.scope.subject);
+    await started.promise;
+    // The injected fixture transport does not cooperate with cancellation.
+    // The adapter still must not return old-workbook records to the new context.
+    f.switchTo({ ...f.scope, ...changed });
+    released.resolve();
+    await expect(pending).rejects.toMatchObject({code:'session'});
+    await expect(store.exportSnapshot(changed.subject)).rejects.toMatchObject({code:'schema'});
+    expect(f.posts()).toBe(1);
   });
 });

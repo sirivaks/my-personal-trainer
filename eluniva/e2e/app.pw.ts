@@ -1,7 +1,7 @@
 import { test, expect, type Page } from '@playwright/test'
 import smoke from './app-smoke.cjs'
 
-const { button, enter, tab, steps, meals, signOut, layout, upright, mealName, openMealDraft } = smoke
+const { button, enter, tab, steps, meals, signOut, layout, upright, mealName, openMealDraft, diaryEntry, openEntry, openTotals } = smoke
 
 async function observeSeededWeek(page: Page) {
   await tab(page, 'Fitness')
@@ -48,7 +48,7 @@ test('private synthetic vertical slice persists, signs out and isolates two demo
   await tab(page, 'Home')
   await expect(page.locator('main')).toContainText(/3,?217/)
   await tab(page, 'Nutrition')
-  await expect(page.locator('article').filter({hasText:mealName})).toContainText('1.5 bowls')
+  await expect(diaryEntry(page).filter({hasText:mealName})).toContainText('1.5 bowls')
   await tab(page, 'Progress')
   await expect(page.locator('main')).toContainText(/(?:1 completed|completed\s*1|(?:1|one) workout)/i)
   await signOut(page)
@@ -368,13 +368,14 @@ test('nutrition keeps prior dates on an edited record without duplicating the se
   await expect(page.getByText('Meal logged.',{exact:true})).toBeVisible();
   const [original]=await meals();
   expect(original.date).toBe('2026-12-07');
-  const entry=page.locator('article').filter({hasText:'Synthetic dated meal'});
+  const entry=diaryEntry(page).filter({hasText:'Synthetic dated meal'});
   await expect(entry).toHaveCount(1);
   await expect(entry.locator('time')).toHaveCount(0);
   await date.fill('2026-12-09');
   await expect(button(page,'Back to demo day')).toHaveCount(0);
   await page.getByText('Other dates',{exact:true}).click();
   await expect(entry.locator('time')).toHaveAttribute('datetime','2026-12-07');
+  await openEntry(entry);
   await entry.getByRole('button',{name:'Edit',exact:true}).click();
   await page.getByLabel('Portion (optional)',{exact:true}).fill('1 bowl');
   await button(page,'Save edit').click();
@@ -511,13 +512,13 @@ test('diary leads and planned choices never count as actual food',async({page})=
   await enter(page,'Rowan');
   await tab(page,'Nutrition');
   const diary=page.getByRole('region',{name:'Meal journal for the selected day'});
-  await expect(page.getByText('No meals logged for this day.')).toBeVisible();
+  await expect(diaryEntry(page)).toHaveCount(0);
   await page.getByText('Planned meals',{exact:true}).click();
   await page.getByText('Set up planned meals',{exact:true}).click();
   await page.getByText('Choose a meal idea',{exact:true}).click();
   await button(page,'Chana, rice and cucumber').click();
-  await expect(page.getByText('No meals logged for this day.')).toBeVisible();
-  expect(await diary.getByRole('article').count()).toBe(0);
+  await expect(diaryEntry(page)).toHaveCount(0);
+  expect(await diaryEntry(diary).count()).toBe(0);
   await openMealDraft(page);
   const name=page.getByLabel('Meal name',{exact:true});
   await expect(name).toBeFocused();
@@ -669,11 +670,12 @@ test('R08 R09 R10 diary preserves legacy slots, drafts recent foods, safely retr
   await expect(page.getByLabel('Meal name',{exact:true})).toHaveValue('Synthetic unsweetened tea');
   await button(page,'Log meal').click();
   const breakfast=diary.getByRole('region',{name:'Breakfast',exact:true});
-  await expect(breakfast.getByRole('article')).toHaveCount(1);
+  await expect(diaryEntry(breakfast)).toHaveCount(1);
   const first=(await entries()).find((m:{id:string})=>m.id!==legacy.id);
   expect(first).toMatchObject({date:'2026-12-07',mealSlot:'breakfast',calories:0,protein:null});
-  await expect(page.getByRole('heading',{name:'Nutrition totals'}).locator('..')).toContainText(/0 kcal.*Partial.*1 of 2/);
-  await expect(page.getByRole('heading',{name:'Nutrition totals'}).locator('..')).toContainText(/Protein: Not recorded.*0 of 2/i);
+  const totals = await openTotals(page);
+  await expect(totals).toContainText(/0 kcal.*Partial.*1 of 2/);
+  await expect(totals).toContainText(/Protein\s*Not recorded.*0 of 2/i);
   await page.getByLabel('Journal date',{exact:true}).fill('2026-12-09');
   const dinner=diary.getByRole('region',{name:'Dinner',exact:true});
   await button(dinner,'Add food to dinner').click();
@@ -687,12 +689,14 @@ test('R08 R09 R10 diary preserves legacy slots, drafts recent foods, safely retr
   await expect(page.getByRole('alert')).toContainText(/Confirm the nutrition values/);
   await page.getByLabel('These nutrition values apply to the edited portion.').check();
   await button(page,'Save repeat').click();
-  const repeated=dinner.getByRole('article');
+  const repeated=diaryEntry(dinner);
   await expect(repeated).toContainText('2 cups');
   const repeat=(await entries()).find((m:{date:string})=>m.date==='2026-12-09');
   expect(repeat).toMatchObject({mealSlot:'dinner',calories:0});
   expect(repeat.id).not.toBe(first.id);
+  await openEntry(repeated);
   await button(repeated,'Edit').click();
+  await page.getByText('Optional nutrition values',{exact:true}).click();
   await page.getByLabel('Calories (kcal)',{exact:true}).fill('45');
   await page.getByLabel('Protein (g)',{exact:true}).fill('6.25');
   await button(page,'Save edit').click();
@@ -703,6 +707,7 @@ test('R08 R09 R10 diary preserves legacy slots, drafts recent foods, safely retr
   await tab(page,'Progress');
   await expect(page.locator('main')).toContainText(/6\.25 g/);
   await tab(page,'Nutrition');
+  await openEntry(repeated);
   await button(repeated,'Delete').click();
   await button(repeated,'Confirm delete').click();
   await expect(repeated).toHaveCount(0);

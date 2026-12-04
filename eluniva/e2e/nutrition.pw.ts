@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test'
 import smoke from './app-smoke.cjs'
 
-const { enter, tab, button, signOut } = smoke
+const { enter, tab, button, signOut, diaryEntry, openEntry, openTotals } = smoke
 
 test('R10 keeps manual estimates, range-only values, zero and unknown distinct after reload', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 700 })
@@ -50,13 +50,15 @@ test('R10 keeps manual estimates, range-only values, zero and unknown distinct a
 
   await page.reload()
   await tab(page, 'Nutrition')
-  const totals = page.getByRole('heading', { name: 'Nutrition totals' }).locator('..')
-  await expect(totals).toContainText(/Fibre: ~3 g.*2 of 4 entries.*1 range-only/)
-  await expect(totals).toContainText(/Protein: ~10 g.*1 of 4 entries/)
-  const range = page.getByRole('heading', { name: 'Synthetic range', exact: true }).locator('..')
-  await expect(range).toContainText('Fibre: 2–4 g (range)')
-  await range.getByText('Nutrition sources', { exact: true }).click()
-  await expect(range.getByText('Fibre (Estimated range): Fictional range v1')).toBeVisible()
+  const totals = page.locator('details.diary-totals')
+  await openTotals(page)
+  await expect(totals).toContainText(/Fibre\s*~3 g.*2 of 4 entries.*1 range-only/)
+  await expect(totals).toContainText(/Protein\s*~10 g.*1 of 4 entries/)
+  const range = diaryEntry(page).filter({ hasText: 'Synthetic range' })
+  await expect(range.locator('.diary-entry-body')).toBeHidden()
+  await openEntry(range)
+  await expect(range).toContainText(/Fibre\s*2–4 g \(estimated range\)/)
+  await expect(range.getByText('Estimated range · Fictional range v1')).toBeVisible()
   await button(range, 'Edit').click()
   await page.getByLabel('Portion (optional)', { exact: true }).fill('Synthetic portion 2')
   await button(page, 'Save edit').click()
@@ -64,7 +66,8 @@ test('R10 keeps manual estimates, range-only values, zero and unknown distinct a
   await page.getByLabel('These nutrition values apply to the edited portion.').check()
   await button(page, 'Save edit').click()
   await expect(page.getByText('Meal updated.', { exact: true })).toBeVisible()
-  await expect(totals).toContainText(/Fibre: ~3 g.*2 of 4 entries.*1 range-only/)
+  await openTotals(page)
+  await expect(totals).toContainText(/Fibre\s*~3 g.*2 of 4 entries.*1 range-only/)
 })
 
 test('R10 range validation cannot steal focus from an immediate correction', async ({ page }) => {
@@ -117,7 +120,9 @@ test('R10 range validation cannot steal focus from an immediate correction', asy
   await upper.fill('4')
   await button(page, 'Log meal').click()
   await expect(page.getByText('Meal logged.', { exact: true })).toBeVisible()
-  await expect(page.getByText(/Fibre: 2–4 g \(range\)/)).toBeVisible()
+  const saved = diaryEntry(page).filter({ hasText: 'Synthetic rapid range correction' })
+  await openEntry(saved)
+  await expect(saved).toContainText(/Fibre\s*2–4 g \(estimated range\)/)
 })
 
 test('fictional rotation and recipe changes survive reload, isolate accounts and leave the diary intact', async ({ page }) => {
@@ -128,7 +133,7 @@ test('fictional rotation and recipe changes survive reload, isolate accounts and
   const date = page.getByLabel('Journal date')
   await date.fill('2026-12-14')
   const diary = page.getByRole('region', { name: 'Meal journal for the selected day' })
-  const totals = page.getByRole('heading', { name: 'Nutrition totals' }).locator('..')
+  const totals = page.locator('details.diary-totals')
   await expect(page.locator('.diary-plan-image img')).toBeVisible()
   await expect(diary).toBeVisible()
   const readDiaryStorage = () => page.evaluate(() => JSON.stringify(Object.fromEntries(Object.entries(localStorage).filter(([key]) => !key.startsWith('eluniva:synthetic:meal-rotation:v1:')))))
@@ -153,7 +158,7 @@ test('fictional rotation and recipe changes survive reload, isolate accounts and
   await button(page, 'Cancel draft').click()
   await expect(button(lunch, 'Draft lunch log')).toBeFocused()
   await expect(diary).not.toContainText('Fruit and oats')
-  await expect(totals).not.toContainText('Fruit and oats')
+  await expect(totals).toHaveCount(0)
   await date.fill('2026-12-21')
   await expect(lunch).toContainText('Carrot soup')
   await date.fill('2026-12-14')
@@ -229,5 +234,56 @@ test('a failed dated menu save keeps the current recipe and diary unchanged', as
   await expect(page.getByRole('alert')).toContainText('was not saved')
   await expect(lunch).toContainText('Carrot soup')
   await expect(lunch.getByLabel(/Lunch recipe for/)).toHaveValue('fruit-oats')
-  await expect(page.getByText('No meals logged for this day.')).toBeVisible()
+  await expect(diaryEntry(page)).toHaveCount(0)
+})
+
+test('editor and saved meal reflow without exposing unused nutrients or covering Save', async ({ page }) => {
+  const outside: string[] = [], faults: string[] = [], remoteWrites: string[] = []
+  page.on('request', req => {
+    if (!req.url().startsWith('http://127.0.0.1:') && !req.url().startsWith('http://localhost:')) outside.push(req.url())
+    if (req.method() !== 'GET') remoteWrites.push(req.method())
+  })
+  page.on('pageerror', err => faults.push(err.message))
+  await page.goto('/')
+  await enter(page, 'Rowan')
+  await tab(page, 'Nutrition')
+  for (const width of [320, 390]) {
+    await page.setViewportSize({width, height: 844})
+    await button(page, 'Add food to lunch').click()
+    await button(page, 'Enter food manually').click()
+    const editor = page.getByRole('region', { name:'Log food' })
+    const name = editor.getByLabel('Meal name', { exact:true })
+    await expect(name).toBeFocused()
+    await expect(editor.getByRole('time')).toHaveAttribute('datetime', '2026-12-07')
+    await expect(editor.getByLabel('Calories (kcal)', {exact:true})).toBeHidden()
+    await name.fill('Editorial test lunch ' + width)
+    await editor.getByLabel('Portion (optional)', {exact:true}).fill('1 bowl')
+    const scale = await page.addStyleTag({content:'html { font-size: 200% !important; }'})
+    // This reduced viewport is an emulation of keyboard-constrained space, not Safari keyboard testing.
+    await page.setViewportSize({width, height: 435})
+    await smoke.reflow(page,width)
+    const save = button(editor,'Log meal')
+    const cancel = button(editor,'Cancel draft')
+    await save.scrollIntoViewIfNeeded()
+    const [a,b] = await Promise.all([save.boundingBox(), cancel.boundingBox()])
+    if (!a || !b) throw Error('Editor actions should render')
+    expect(a.height).toBeGreaterThanOrEqual(44)
+    expect(b.height).toBeGreaterThanOrEqual(44)
+    const gap = Math.max(b.x - a.x - a.width, b.y - a.y - a.height)
+    expect(gap).toBeGreaterThanOrEqual(11)
+    await save.click()
+    const entry = diaryEntry(page).filter({hasText:'Editorial test lunch ' + width})
+    const summary = entry.locator('summary')
+    await expect(summary).toBeFocused()
+    await expect(summary).toContainText('1 bowl')
+    await expect(summary).not.toContainText(/kcal|protein|not recorded/i)
+    await expect(entry.locator('.diary-entry-body')).toBeHidden()
+    await summary.press('Enter')
+    await expect(entry.locator('.diary-entry-body')).toContainText(/not recorded/i)
+    await smoke.reflow(page,width)
+    await scale.evaluate(el => el.remove())
+  }
+  expect(outside).toEqual([])
+  expect(remoteWrites).toEqual([])
+  expect(faults).toEqual([])
 })

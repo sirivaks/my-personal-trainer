@@ -239,7 +239,7 @@ test('@writes saves, edits and deletes across reconnects, without duplicating an
  await openMealDraft(page);
  await page.getByLabel('Meal name',{exact:true}).fill('Fictional lentil bowl');
  await act(page,'Log meal').click();
- const entry=page.locator('article').filter({hasText:'Fictional lentil bowl'});
+ const entry=page.locator('details.diary-entry').filter({hasText:'Fictional lentil bowl'});
  await expect(entry).toHaveCount(1);
  expect(mock.appendRows).toHaveLength(1);
  expect(JSON.parse(mock.appendRows[0][8])).toMatchObject({mealSlot:'lunch',name:'Fictional lentil bowl'});
@@ -249,10 +249,12 @@ test('@writes saves, edits and deletes across reconnects, without duplicating an
  await goNutrition(page);
  await expect(entry).toHaveCount(1);
  await expect(page.getByRole('region',{name:'Lunch',exact:true}).getByText('Fictional lentil bowl',{exact:true})).toBeVisible();
+ if ((await entry.getAttribute('open')) === null) await entry.locator('summary').click();
  await entry.getByRole('button',{name:'Edit',exact:true}).click();
  await page.getByLabel('Portion (optional)',{exact:true}).fill('2 test scoops');
  await act(page,'Save edit').click();
  await expect(entry).toContainText('2 test scoops');
+ if ((await entry.getAttribute('open')) === null) await entry.locator('summary').click();
  await entry.getByRole('button',{name:'Delete',exact:true}).click();
  await entry.getByRole('button',{name:'Confirm delete',exact:true}).click();
  await expect(entry).toHaveCount(0);

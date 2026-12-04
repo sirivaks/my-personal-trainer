@@ -2,6 +2,15 @@
 const assert = require('node:assert/strict');
 const expectText = async (locator,re) => assert.match(await locator.innerText(), re);
 const button = (p,name) => p.getByRole('button',{name,exact:typeof name==='string'});
+const diaryEntry = (p) => p.locator('details.diary-entry');
+async function openEntry(entry) {
+  if ((await entry.getAttribute('open')) === null) await entry.locator('summary').click();
+}
+async function openTotals(page) {
+  const totals=page.locator('details.diary-totals');
+  if ((await totals.getAttribute('open')) === null) await totals.locator('summary').click();
+  return totals.locator('.diary-nutrient-list');
+}
 async function upright(page) {
   const abnormal = await page.evaluate(() => Array.from(document.querySelectorAll('body *')).filter(el =>
     el.getClientRects().length && (el.matches('input,textarea,select,svg text') || Array.from(el.childNodes).some(n => n.nodeType === Node.TEXT_NODE && n.textContent.trim()))
@@ -46,15 +55,17 @@ async function meals(page) {
   await page.getByText('Optional nutrition values',{exact:true}).click();
   await page.getByLabel('Calories (kcal)',{exact:true}).fill('0');
   await button(page,'Log meal').click();
-  const entry=page.locator('article').filter({hasText:mealName});
+  const entry=diaryEntry(page).filter({hasText:mealName});
   await entry.waitFor();
   await expectText(entry,/0 kcal/);
+  await openEntry(entry);
   await expectText(entry,/not recorded/i);
   await openMealDraft(page);
   await field.fill('Synthetic Rowan unknown meal');
   await button(page,'Log meal').click();
   await page.getByText('Synthetic Rowan unknown meal',{exact:true}).waitFor();
-  await expectText(page.locator('main'),/partial/i);
+  await expectText(await openTotals(page),/partial/i);
+  await openEntry(entry);
   await button(entry,'Edit').click();
   await page.getByLabel('Portion (optional)',{exact:true}).fill('1.5 bowls');
   await page.getByLabel('These nutrition values apply to the edited portion.').check();
@@ -62,12 +73,14 @@ async function meals(page) {
   await page.getByText('Meal updated.',{exact:true}).waitFor();
   assert.equal(await entry.count(),1);
   await expectText(entry,/1\.5 bowls/);
+  await openEntry(entry);
   await button(entry,'Repeat as draft').click();
   assert.equal(await entry.count(),1);
   await button(page,'Save repeat').click();
   await page.getByText('Meal logged.',{exact:true}).waitFor();
   assert.equal(await entry.count(),2);
   const repeated=entry.last();
+  await openEntry(repeated);
   await button(repeated,'Delete').click();
   await button(repeated,'Keep entry').click();
   assert.equal(await entry.count(),2);
@@ -101,4 +114,4 @@ async function layout(page) {
   await page.evaluate(()=>[...document.querySelectorAll('style')].find(el=>el.textContent.includes('font-size: 200%'))?.remove());
 }
 
-module.exports = {assert, expectText, button, upright, reflow, enter, tab, steps, meals, signOut, layout, mealName, openMealDraft};
+module.exports = {assert, expectText, button, upright, reflow, enter, tab, steps, meals, signOut, layout, mealName, openMealDraft, diaryEntry, openEntry, openTotals};
