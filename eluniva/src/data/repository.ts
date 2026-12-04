@@ -1,3 +1,4 @@
+import type {PersonalPlanLink} from './personalPlanRepository';
 import type {NativeLinkedPlans} from './macPlanLinkSources';
 import {openMacPlanLinkRepository,type MacPlanLink} from './macPlanLinkRepository';
 import {openLiveSyntheticPlanRepository} from './liveSyntheticPlanRepository';
@@ -19,6 +20,7 @@ export interface Repository extends RecordStore, SessionAccess {
  saveNutritionPlan?:(account:string,previous:MealRotationPlan|null,next:MealRotationPlan)=>Promise<RepositorySnapshot>;
  planRehearsal?:true;
  macPlanLink?:MacPlanLink;
+ personalPlanLink?:PersonalPlanLink;
  liveSyntheticPlanQa?:true;
  mode:'local'|'supabase'|'sheets';
  readOnly?:boolean;

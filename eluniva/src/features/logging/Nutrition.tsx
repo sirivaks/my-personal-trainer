@@ -330,7 +330,7 @@ export function Nutrition({
         sizes="(min-width: 760px) 712px, calc(100vw - 40px)" alt="" width={960} height={540}
         onError={() => widePhotoFailed ? setPhotoFailed(true) : setWidePhotoFailed(true)}/>}
     </figure>}
-    {nativeLinkedPlan ? <NativeLinkedNutrition plan={nativeLinkedPlan} date={date}/> : liveSyntheticPlan ? <LiveSyntheticNutritionPlan plan={liveSyntheticPlan} date={date}/> : syntheticRotationAccountId && !readOnly
+    {nativeLinkedPlan ? <NativeLinkedNutrition plan={nativeLinkedPlan} date={date}/> : __ELUNIVA_TEST__&&liveSyntheticPlan ? <LiveSyntheticNutritionPlan plan={liveSyntheticPlan} date={date}/> : __ELUNIVA_TEST__&&syntheticRotationAccountId && !readOnly
       ? <MealRotationPreview key={syntheticRotationAccountId} date={date} owner={syntheticRotationAccountId} rehearsal={rehearsalRotation}
         manage={manage} onManage={() => setManage(true)} onSetupDone={() => setManage(false)}
         actionsDisabled={pending || !!form} onDraft={(slot, recipe, element) => {

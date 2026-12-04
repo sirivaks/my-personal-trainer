@@ -39,10 +39,12 @@ type IdClient={initTokenClient(options:{
  callback:(grant:Grant)=>void;error_callback:()=>void;
  }):{requestAccessToken(options:{prompt:string}):void}};
 declare global{interface Window{google?:{accounts?:{oauth2?:IdClient}}}}
-export type GrantSession={account:Account;accessToken:string;expiresAt:number;controller:AbortController;sheetId?:string;rehearsal?:boolean;};
-const scopeIsExact=(scope='')=>{
+export type GrantSession={account:Account;accessToken:string;expiresAt:number;controller:AbortController;sheetId?:string;rehearsal?:boolean;verifiedEmail?:string;};
+const scopeIsExact=(scope='',personal=false)=>{
  const list=new Set(scope.split(/\s+/).filter(Boolean));
- return list.has(DRIVE_FILE_SCOPE)&&list.has('openid')&&[...list].every(s=>s===DRIVE_FILE_SCOPE||s==='openid');
+ const email=['email','https://www.googleapis.com/auth/userinfo.email'];
+ return list.has(DRIVE_FILE_SCOPE)&&list.has('openid')&&(!personal||email.some(s=>list.has(s)))&&
+  [...list].every(s=>s===DRIVE_FILE_SCOPE||s==='openid'||(personal&&email.includes(s)));
 };
 export const safeId=(value:unknown):value is string=>typeof value==='string'&&/^[A-Za-z0-9_-]{10,160}$/.test(value);
 export function ownerOnly(file:unknown,id:string,title=TEST_WORKBOOK_TITLE) {
@@ -81,7 +83,8 @@ function loadGis(rehearsal:boolean):Promise<IdClient>{
  return gisLoading;
 }
 export function preloadGoogle(rehearsal=false):Promise<void>{return loadGis(rehearsal).then(()=>undefined);}
-export async function authorizeGoogle(clientId:string,controller:AbortController,rehearsal=false):Promise<GrantSession>{
+export async function authorizeGoogle(clientId:string,controller:AbortController,rehearsal=false,personal=false):Promise<GrantSession>{
+ if(personal&&rehearsal)throw new Error('Invalid Google account configuration.');
  if(rehearsal&&!allowedSheetsPlanRehearsal(window.location.origin,clientId,import.meta.env.DEV))throw new Error('Rehearsal is not available.');
  const gis=window.google?.accounts?.oauth2;
  if(!gis)throw new Error('Google sign-in is still loading. Try again in a moment.');
@@ -92,19 +95,26 @@ export async function authorizeGoogle(clientId:string,controller:AbortController
   controller.signal.addEventListener('abort',fail,{once:true});
   if(controller.signal.aborted){fail();return;}
   try{
-   const client=gis.initTokenClient({client_id:clientId,scope:'openid '+DRIVE_FILE_SCOPE,include_granted_scopes:false,
+   const client=gis.initTokenClient({client_id:clientId,scope:'openid '+(personal?'email ':'')+DRIVE_FILE_SCOPE,include_granted_scopes:false,
     callback:g=>{cleanup();if(controller.signal.aborted||g.error)reject(new Error('Google access was not granted.'));else resolve(g);},
     error_callback:fail});
    client.requestAccessToken({prompt:'select_account'});
   }catch{fail();}
  });
  const seconds=Number(granted.expires_in);
- if(controller.signal.aborted||!granted.access_token||!scopeIsExact(granted.scope)||!Number.isFinite(seconds)||seconds<30||seconds>7200)throw new Error('Google granted an unexpected permission or session; no data was read.');
+ if(controller.signal.aborted||!granted.access_token||!scopeIsExact(granted.scope,personal)||!Number.isFinite(seconds)||seconds<30||seconds>7200)throw new Error('Google granted an unexpected permission or session; no data was read.');
  if(rehearsal&&granted.access_token!==REHEARSAL_TOKEN)throw new Error('The fixture session could not be verified.');
  const grant={accessToken:granted.access_token,controller,expiresAt:Date.now()+(seconds-15)*1000,rehearsal};
  const identity=await json(USERINFO,grant);
- const sub=(identity as {sub?:unknown}|null)?.sub;
+ const user=identity as {sub?:unknown;email?:unknown;email_verified?:unknown}|null;
+ const sub=user?.sub;
  if(!safeId(sub)||controller.signal.aborted)throw new Error('Google account could not be verified.');
+ if(personal){
+  const email=user?.email;
+  if(user?.email_verified!==true||typeof email!=='string'||email.length>254||!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email))
+   throw new Error('Google did not confirm the owner’s email.');
+  return {...grant,verifiedEmail:email.toLowerCase(),account:{id:sub,name:''}};
+ }
  return {...grant,account:{id:sub,name:'Google test account'}};
 }
 export async function verifyCreatedSheet(session:GrantSession,id:string,title=TEST_WORKBOOK_TITLE,requireBound=false):Promise<BindingState>{

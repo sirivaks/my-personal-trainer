@@ -12,6 +12,7 @@ import {Nutrition, StepsEntry} from './features/logging';
 import {BottomNavigation} from './components/BottomNavigation';
 import {JournalIcon} from './components/JournalIcon';
 import {NativeLinkedFitness,linkedNativeMenu,linkedNativeWorkout} from './components/NativeLinkedPlanViews';
+import {PersonalPlanLinkPanel} from './components/PersonalPlanLinkPanel';
 import {MacPlanLinkPanel} from './components/MacPlanLinkPanel';
 const routes=['Home','Fitness','Nutrition','Progress','More'] as const;
 type Route=typeof routes[number];
@@ -57,7 +58,7 @@ export function App({repo}:{repo:Repository}){
   let events=0;
   const off=repo.onSessionChange(a=>{events++;if(alive){setAccount(a);setCanCreate(false);setInitial(false);}});
   const observed=events;
-  repo.account().then(a=>{if(alive&&events===observed)setAccount(a);}).catch(()=>{if(alive)setError('Could not restore your development session. Try signing in again.');}).finally(()=>{if(alive)setInitial(false);});
+  repo.account().then(a=>{if(alive&&events===observed)setAccount(a);}).catch(()=>{if(alive)setError('Could not restore Google access. Try signing in again.');}).finally(()=>{if(alive)setInitial(false);});
   return ()=>{alive=false;off();};
  },[repo]);
  async function signIn(id:string,pw=''){
@@ -74,7 +75,7 @@ export function App({repo}:{repo:Repository}){
    const result=create?await repo.createSheets?.():await repo.authorizeSheets?.();
    if(result){setCanCreate(false);window.location.hash='home';setAccount(result);}
    else setCanCreate(true);
-  }catch(e){setCanCreate(false);setError(e instanceof Error&&e.message.includes('before creating another sheet')?e.message:'Could not connect a verified private test sheet. Check Google permissions and try again.');}
+  }catch(e){setCanCreate(false);setError(__ELUNIVA_TEST__?(e instanceof Error&&e.message.includes('before creating another sheet')?e.message:'Could not connect a verified private test sheet. Check Google permissions and try again.'):(e instanceof Error?e.message:'Google sign-in did not finish. Try again.'));}
   finally{setPending(false);}
  }
  async function signOut(){
@@ -89,10 +90,10 @@ export function App({repo}:{repo:Repository}){
   <section className="el-hero">
    <p className="el-kicker">Move · Nourish · Reflect</p>
    <h1>Room for a good day.</h1>
-   <p>Demo only. Use sample entries, not personal health information.{repo.mode==='local'&&' Saved in this browser.'}</p>
+   {__ELUNIVA_TEST__?<p>Demo only. Use sample entries, not personal health information.{repo.mode==='local'&&' Saved in this browser.'}</p>:<p>Your private Fitness and Nutrition journal.</p>}
    <EditorialPhoto/>
    {error&&<p role="alert">{error}</p>}
-   {repo.mode==='local'?<div className="el-preview-start">
+   {!__ELUNIVA_TEST__?<button type="button" className="el-primary" disabled={pending||!googleReady} onClick={()=>void connectGoogle()}>Sign in with Google</button>:repo.mode==='local'?<div className="el-preview-start">
     <button className="el-primary" disabled={pending} onClick={()=>void signIn(EMPTY_PREVIEW_ACCOUNT.id)}>Start with an empty journal</button>
     <div><p id="sample-journals">Or explore a journal filled with sample data.</p><div className="row" role="group" aria-labelledby="sample-journals">{DEMO_ACCOUNTS.map(a=><button className="secondary" key={a.id} disabled={pending} onClick={()=>void signIn(a.id)}>Enter as {a.name}</button>)}</div></div>
    </div>
@@ -109,23 +110,24 @@ function Journal({account,repo,signOut,sessionError}:{account:Account;repo:Repos
  const [screen,setScreen]=useState(screenNow);
  const route=contextualParent(screen);
  // Only an allowlisted fictional local identity belongs in navigation metadata, never a Google subject.
- const demoAccount=repo.mode==='local'&&DEMO_ACCOUNTS.some(entry=>entry.id===account.id)?account.id:undefined;
- const emptyPreview=repo.mode==='local'&&account.id===EMPTY_PREVIEW_ACCOUNT.id;
- const today=emptyPreview||repo.macPlanLink?deviceDate():DEMO_DATE;
+ const demoAccount=__ELUNIVA_TEST__&&repo.mode==='local'&&DEMO_ACCOUNTS.some(entry=>entry.id===account.id)?account.id:undefined;
+ const emptyPreview=__ELUNIVA_TEST__&&repo.mode==='local'&&account.id===EMPTY_PREVIEW_ACCOUNT.id;
+ const today=!__ELUNIVA_TEST__||emptyPreview||repo.macPlanLink?deviceDate():DEMO_DATE;
  const [date,setDate]=useState(()=>contextualHistoryDate(screen,demoAccount)??today);
  const menuOpen=screen==='Menu';
  const featureView=screen==='Workout'?'detail':'atelier';
  // Only dedicated loopback test runs expose a fictional activation UI. Existing plans still work.
- const testProgrammeTools=import.meta.env.DEV&&['http:','https:'].includes(location.protocol)&&
+ const testProgrammeTools=__ELUNIVA_TEST__&&['http:','https:'].includes(location.protocol)&&
   ['127.0.0.1','localhost','[::1]'].includes(location.hostname)&&
   (repo.planRehearsal===true||import.meta.env.VITE_ELUNIVA_TEST_PROGRAMMES==='true');
  const [fitnessTabSelection, resetFitnessTab]=useState(0);
- const [fault,setFault]=useState(false);
+ const [fault,setFault]=useState('');
  const [reload,resetLoad]=useState(0);
  const [leaving,setLeaving]=useState(false);
  const [exportError,setExportError]=useState(false);
- const safetyKey='eluniva:synthetic:safety:v1:'+account.id;
+ const safetyKey=__ELUNIVA_TEST__?'eluniva:synthetic:safety:v1:'+account.id:undefined;
  const [safetyBlocks,setSafetyBlocks]=useState<string[]>(()=>{
+  if(!safetyKey)return [];
   const read=(kind:'local'|'session'):string[]=>{try{const data:unknown=JSON.parse((kind==='local'?localStorage:sessionStorage).getItem(safetyKey)??'[]');return Array.isArray(data)?data.filter((d):d is string=>typeof d==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(d)):[];}catch{return [];}};
   const prior=read('session');if(repo.mode!=='local')return prior;
   const combined=[...new Set([...read('local'),...prior])];
@@ -136,6 +138,7 @@ function Journal({account,repo,signOut,sessionError}:{account:Account;repo:Repos
  function blockDate(day:string) {
   blocked.current.add(day);
   const list=[...blocked.current];setSafetyBlocks(list);
+  if(!safetyKey)return;
   if(repo.mode==='local')try{localStorage.setItem(safetyKey,JSON.stringify(list));}catch{/* Use the independent session-copy fallback. */}
   try{sessionStorage.setItem(safetyKey,JSON.stringify(list));}catch{/* In memory, the lock still survives route changes. */}
  }
@@ -151,7 +154,7 @@ function Journal({account,repo,signOut,sessionError}:{account:Account;repo:Repos
  },[]);
  useEffect(()=>{
   let valid=true;const version=++revision.current;
-  repo.read(account.id).then(s=>{if(valid&&version===revision.current){setSnapshot(s);setFault(false);}}).catch(()=>{if(valid&&version===revision.current)setFault(true);});
+  repo.read(account.id).then(s=>{if(valid&&version===revision.current){setSnapshot(s);setFault('');}}).catch((error:unknown)=>{if(valid&&version===revision.current){setSnapshot(null);setFault(!__ELUNIVA_TEST__&&error instanceof Error?error.message:'Could not open records. No changes were made.');}});
   return ()=>{valid=false;};
  },[account.id,repo,reload]);
  const screenRef=useRef(screen);
@@ -265,7 +268,7 @@ function Journal({account,repo,signOut,sessionError}:{account:Account;repo:Repos
   workoutName:nativeWorkout?.steps.length?nativeWorkout.label:undefined,
   trainingLabel:nativeWorkout?.label,menuLabel:nativeMenu?'Planned meals':undefined,
   meals:nativeMenu?.recipes.flatMap(({slot,name})=>slot==='alternative'?[]:[{slot,name,portion:undefined,label:slot.charAt(0).toUpperCase()+slot.slice(1)}])??[],targets:undefined,
- }:repo.planRehearsal||repo.liveSyntheticPlanQa||repo.macPlanLink?
+ }:__ELUNIVA_TEST__&&(repo.planRehearsal||repo.liveSyntheticPlanQa||repo.macPlanLink)?
   describePilotDay(date,account.id,snapshot?.importedProgramme,snapshot?.nutritionPlan):undefined;
  const steps=snapshot?.steps.find(r=>r.date===date)??null;
  // A missing or failed response is not an empty journal. Daily gaps in an existing plan are not onboarding.
@@ -290,16 +293,19 @@ function Journal({account,repo,signOut,sessionError}:{account:Account;repo:Repos
   </header>}
   <main id="journal" tabIndex={-1}>
    {navigationNotice&&<p role="status">Finish or exit this workout before opening another tab.</p>}
-   {fault&&<div role="alert"><p>Could not open records. No changes were made.</p><button onClick={()=>resetLoad(x=>x+1)}>Retry</button></div>}
+   {fault&&<div role="alert"><p>{fault}</p><button onClick={()=>resetLoad(x=>x+1)}>Retry</button></div>}
    {!snapshot&&!fault&&<p role="status">Opening your records…</p>}
    {sessionError&&<p role="alert">{sessionError}</p>}
-   {snapshot&&repo.macPlanLink&&(route==='Home'||route==='More')&&<MacPlanLinkPanel link={repo.macPlanLink} subject={account.id}
+   {snapshot&&repo.personalPlanLink&&((!snapshot.nativeLinkedPlans&&route!=='Progress')||route==='More')&&
+    <PersonalPlanLinkPanel link={repo.personalPlanLink} subject={account.id} today={today} onLinked={next=>{revision.current++;setSnapshot(next);}}/>}
+   {__ELUNIVA_TEST__&&snapshot&&repo.macPlanLink&&(route==='Home'||route==='More')&&<MacPlanLinkPanel link={repo.macPlanLink} subject={account.id}
     onLinked={next=>{revision.current++;setSnapshot(next);}}/>}
    {snapshot&&route==='Home'&&<Home name={account.name} date={date} today={today} firstFitness={firstFitness} firstNutrition={firstNutrition} current={current} snapshot={snapshot} go={go} blocked={safetyBlocks.includes(date)} pilotDay={pilotDay}/>}
-   {snapshot&&route==='Fitness'&&(native?<NativeLinkedFitness plan={native.fitness} date={date}/>:<Fitness firstUse={firstFitness} testProgrammeTools={testProgrammeTools&&!emptyPreview} canRunImported={repo.mode==='local'||!!repo.planRehearsal} sheetsPlanRehearsal={repo.planRehearsal} importedProgramme={snapshot.importedProgramme} activateImportedProgramme={testProgrammeTools&&(repo.mode==='local'||repo.planRehearsal)&&repo.activateImportedProgramme&&!repo.readOnly?activateImportedLocalProgramme:undefined} recoveryStorageKey={repo.planRehearsal?'eluniva:fixture-sheet:workout-draft:v1:'+account.id:repo.mode==='local'?'eluniva:synthetic:workout-draft:v1:'+account.id:undefined} onTrainingChange={trackTraining} programme={snapshot.programme} activateProgramme={testProgrammeTools&&repo.activateProgramme&&!repo.readOnly?activateLocalProgramme:undefined} readOnly={repo.readOnly} key={featureView+'-'+fitnessTabSelection} date={date} today={today} days={effectiveDays} scheduledWorkouts={snapshot.scheduled} safetyBlocks={safetyBlocks} blockDate={blockDate} scheduleCustom={async (d,w)=>{if(d<=DEMO_DATE||!snapshot.days.some(day=>day.date===d)||snapshot.workouts.some(actual=>actual.date===d)||snapshot.scheduled.some(existing=>existing.date===d)||blocked.current.has(d))throw new Error('Date no longer eligible');await save('scheduled',{id:crypto.randomUUID(),templateId:w.id,date:d,name:w.name,exercises:[...w.exercises]});}} logs={snapshot.workouts} saveWorkout={log=>save('workouts',log)} removeWorkout={id=>remove('workouts',id)} onDateChange={canDate} initialView={featureView} onBackFromDirect={screen==='Workout'?()=>backFromContext('Fitness'):undefined} directBackLabel={(history.state as {elunivaReturn?:unknown}|null)?.elunivaReturn==='Home'?'Back to Home':'Back to Fitness'} customWorkouts={snapshot.custom} saveCustomWorkouts={async routines=>{for(const routine of routines)if(JSON.stringify(snapshot.custom.find(r=>r.id===routine.id))!==JSON.stringify(routine))await save('custom',routine);}}/>)}
-   {snapshot&&route==='Nutrition'&&<Nutrition firstUse={firstNutrition} menuOpen={menuOpen} onOpenMenu={()=>go('Menu')} onBackFromMenu={()=>backFromContext('Nutrition')} onOpenDiary={openDiaryFromMenu} onDateChange={canDate} nativeLinkedPlan={native?.nutrition} liveSyntheticPlan={repo.liveSyntheticPlanQa||repo.macPlanLink?snapshot.nutritionPlan:undefined} syntheticRotationAccountId={(repo.mode==='local'&&!emptyPreview)||repo.planRehearsal?account.id:undefined} rehearsalRotation={repo.planRehearsal?{plan:snapshot.nutritionPlan??null,save:saveNutritionPlan}:undefined} readOnly={repo.readOnly} date={date} meals={snapshot.meals} plannedMeal={repo.mode==='sheets'?(snapshot.days.find(day=>day.date===date)?.meal??null):null} saveMeal={log=>save('meals',log)} removeMeal={id=>remove('meals',id)}/>}
-   {snapshot&&route==='Progress'&&<Progress snapshot={snapshot}/>}
-   {route==='More'&&<section className="el-section"><h1>More</h1><p>Signed in as {account.name}.</p><h2>Data &amp; storage</h2><p className="el-settings-note">Demo only. Do not enter personal health information.</p>{repo.macPlanLink?<p>Only the two chosen test files are read. File links are saved in this Mac browser.</p>:repo.mode==='sheets'&&<p>Private Google Sheets is connected for fictional test records.</p>}<p>{repo.mode==='local'?'These fictional entries are stored only in this browser.':repo.mode==='sheets'?(repo.readOnly?'Read-only. Changes aren’t saved to this sheet.':'Deleted entries are hidden here but remain in the test sheet’s history.'):'Sample entries are stored in the local test database.'}</p>{snapshot&&!repo.readOnly&&<details className="el-steps-fold"><summary>Manual steps</summary><div className="el-log-panel"><StepsEntry key={date} date={date} steps={steps} saveSteps={log=>save('steps',log)}/></div></details>}{repo.exportRecords&&<div><button disabled={!snapshot} onClick={async()=>{try{setExportError(false);const data=await repo.exportRecords?.(account.id);const url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='eluniva-synthetic-export.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}catch{setExportError(true);}}}>Export synthetic records</button>{exportError&&<p role="alert">Export could not be verified.</p>}</div>}<button disabled={leaving} onClick={async()=>{if(activeWrite.current){return;}setLeaving(true);await signOut();if(mounted.current)setLeaving(false);}}>{repo.mode==='sheets'?'Disconnect Google Sheets':'Sign out'}</button></section>}
+   {snapshot&&route==='Fitness'&&(native?<NativeLinkedFitness plan={native.fitness} date={date}/>:__ELUNIVA_TEST__?<Fitness firstUse={firstFitness} testProgrammeTools={testProgrammeTools&&!emptyPreview} canRunImported={repo.mode==='local'||!!repo.planRehearsal} sheetsPlanRehearsal={repo.planRehearsal} importedProgramme={snapshot.importedProgramme} activateImportedProgramme={testProgrammeTools&&(repo.mode==='local'||repo.planRehearsal)&&repo.activateImportedProgramme&&!repo.readOnly?activateImportedLocalProgramme:undefined} recoveryStorageKey={repo.planRehearsal?'eluniva:fixture-sheet:workout-draft:v1:'+account.id:repo.mode==='local'?'eluniva:synthetic:workout-draft:v1:'+account.id:undefined} onTrainingChange={trackTraining} programme={snapshot.programme} activateProgramme={testProgrammeTools&&repo.activateProgramme&&!repo.readOnly?activateLocalProgramme:undefined} readOnly={repo.readOnly} key={featureView+'-'+fitnessTabSelection} date={date} today={today} days={effectiveDays} scheduledWorkouts={snapshot.scheduled} safetyBlocks={safetyBlocks} blockDate={blockDate} scheduleCustom={async (d,w)=>{if(d<=DEMO_DATE||!snapshot.days.some(day=>day.date===d)||snapshot.workouts.some(actual=>actual.date===d)||snapshot.scheduled.some(existing=>existing.date===d)||blocked.current.has(d))throw new Error('Date no longer eligible');await save('scheduled',{id:crypto.randomUUID(),templateId:w.id,date:d,name:w.name,exercises:[...w.exercises]});}} logs={snapshot.workouts} saveWorkout={log=>save('workouts',log)} removeWorkout={id=>remove('workouts',id)} onDateChange={canDate} initialView={featureView} onBackFromDirect={screen==='Workout'?()=>backFromContext('Fitness'):undefined} directBackLabel={(history.state as {elunivaReturn?:unknown}|null)?.elunivaReturn==='Home'?'Back to Home':'Back to Fitness'} customWorkouts={snapshot.custom} saveCustomWorkouts={async routines=>{for(const routine of routines)if(JSON.stringify(snapshot.custom.find(r=>r.id===routine.id))!==JSON.stringify(routine))await save('custom',routine);}}/>:<section className="el-section"><h1>Fitness</h1><p>No workout is linked for this date.</p></section>)}
+   {snapshot&&route==='Nutrition'&&<Nutrition firstUse={firstNutrition} menuOpen={menuOpen} onOpenMenu={()=>go('Menu')} onBackFromMenu={()=>backFromContext('Nutrition')} onOpenDiary={openDiaryFromMenu} onDateChange={canDate} nativeLinkedPlan={native?.nutrition} liveSyntheticPlan={__ELUNIVA_TEST__&&(repo.liveSyntheticPlanQa||repo.macPlanLink)?snapshot.nutritionPlan:undefined} syntheticRotationAccountId={__ELUNIVA_TEST__&&((repo.mode==='local'&&!emptyPreview)||repo.planRehearsal)?account.id:undefined} rehearsalRotation={repo.planRehearsal?{plan:snapshot.nutritionPlan??null,save:saveNutritionPlan}:undefined} readOnly={repo.readOnly} date={date} meals={snapshot.meals} plannedMeal={repo.mode==='sheets'?(snapshot.days.find(day=>day.date===date)?.meal??null):null} saveMeal={log=>save('meals',log)} removeMeal={id=>remove('meals',id)}/>}
+   {snapshot&&route==='Progress'&&(repo.personalPlanLink&&repo.readOnly?<section className="el-section"><h1>Progress</h1><p>Your private journal records aren’t connected yet.</p></section>:<Progress snapshot={snapshot}/>)}
+   {!__ELUNIVA_TEST__&&route==='More'&&<section className="el-section"><h1>More</h1><h2>Privacy</h2><p>Only the plans you select are opened. They remain in your Google Drive.</p>{repo.readOnly&&<p>Private journal records aren’t connected yet. No entries will be written.</p>}<button disabled={leaving} onClick={async()=>{setLeaving(true);try{await signOut();}finally{if(mounted.current)setLeaving(false);}}}>Sign out</button></section>}
+   {__ELUNIVA_TEST__&&route==='More'&&<section className="el-section"><h1>More</h1><p>Signed in as {account.name}.</p><h2>Data &amp; storage</h2><p className="el-settings-note">Demo only. Do not enter personal health information.</p>{repo.macPlanLink?<p>Only the two chosen test files are read. File links are saved in this Mac browser.</p>:repo.mode==='sheets'&&<p>Private Google Sheets is connected for fictional test records.</p>}<p>{repo.mode==='local'?'These fictional entries are stored only in this browser.':repo.mode==='sheets'?(repo.readOnly?'Read-only. Changes aren’t saved to this sheet.':'Deleted entries are hidden here but remain in the test sheet’s history.'):'Sample entries are stored in the local test database.'}</p>{snapshot&&!repo.readOnly&&<details className="el-steps-fold"><summary>Manual steps</summary><div className="el-log-panel"><StepsEntry key={date} date={date} steps={steps} saveSteps={log=>save('steps',log)}/></div></details>}{repo.exportRecords&&<div><button disabled={!snapshot} onClick={async()=>{try{setExportError(false);const data=await repo.exportRecords?.(account.id);const url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='eluniva-synthetic-export.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}catch{setExportError(true);}}}>Export synthetic records</button>{exportError&&<p role="alert">Export could not be verified.</p>}</div>}<button disabled={leaving} onClick={async()=>{if(activeWrite.current){return;}setLeaving(true);await signOut();if(mounted.current)setLeaving(false);}}>{repo.mode==='sheets'?'Disconnect Google Sheets':'Sign out'}</button></section>}
   </main>
   <BottomNavigation items={destinations} current={route} onSelect={next=>{if(next==='Fitness'&&screenRef.current==='Fitness'&&!training.current)resetFitnessTab(n=>n+1);else go(next);}}/>
  </div>;

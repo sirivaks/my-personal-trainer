@@ -1,3 +1,4 @@
+import {JournalIcon} from './JournalIcon';
 import type {NativeFitnessPlan} from '../data/nativeFitnessSource';
 import type {NativeNutritionPlan,NativeNutritionRecipe,NativeNutrients} from '../data/nutritionWorkbookImport';
 
@@ -25,8 +26,7 @@ export function NativeLinkedFitness({plan,date}:{plan:NativeFitnessPlan;date:str
    <p className="el-kicker">Week {Math.floor(offset/7)+1} of {plan.weekCount} · {day.weekday}</p><h2>{day.label}</h2>
    {day.steps.length>0&&<div className="el-log-panel">{day.steps.map((step,i)=><details key={i} className="el-steps-fold">
      <summary><strong>{step.name}</strong>{step.optional&&' · Optional'}</summary>
-     <p className="el-kicker">{label(step.phase)}</p><p>{step.instruction}</p>
-     {(step.primaryMuscles.length>0||step.secondaryMuscles.length>0)&&<p>{[...step.primaryMuscles,...step.secondaryMuscles].join(' · ')}</p>}
+     <p className="el-kicker">{label(step.phase)}</p><p style={{whiteSpace:'pre-line'}}>{step.instruction}</p>
     </details>)}</div>}
    {day.notes.length>0&&<details className="el-steps-fold"><summary>Session notes</summary>{day.notes.map((note,i)=><p key={i}>{note}</p>)}</details>}
   </>}
@@ -46,8 +46,10 @@ function MealRow({recipe}:{recipe:NativeNutritionRecipe}){
   <details>
    <summary className="my-menu-row-summary"><span className="my-menu-row-copy">
     <span className="my-menu-slot">{label(recipe.slot)}</span><span className="my-menu-recipe">{recipe.name}</span>
-    {recipe.nutrients.calories!==null&&<span className="my-menu-meta">{recipe.nutrients.calories} kcal</span>}
-   </span><span aria-hidden="true">›</span></summary>
+    {(recipe.nutrients.calories!==null||portions.length>0)&&<span className="my-menu-meta">
+     {[recipe.nutrients.calories!==null?recipe.nutrients.calories+' kcal':null,portions[0]?(portions[0]+(portions.length>1?' + '+(portions.length-1)+' more': '')):null].filter(Boolean).join(' · ')}
+    </span>}
+   </span><JournalIcon name="ChevronRight"/></summary>
    <div className="my-menu-row-detail">
     {portions.length>0&&<><h3>Recommended amounts</h3><ul>{portions.map((text,i)=><li key={i}>{text}</li>)}</ul></>}
     {recipe.instructions&&<p className="my-menu-method">{recipe.instructions}</p>}

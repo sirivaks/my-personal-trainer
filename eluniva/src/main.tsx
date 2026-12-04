@@ -1,12 +1,25 @@
 import {createRoot} from 'react-dom/client';
 import {App} from './App';
-import {openRepository} from './data/repository';
+import {openPersonalPlanRepository} from './data/personalPlanRepository';
 import './styles/index.css';
 import './components/shell.css';
 const target=document.getElementById('root')!;
 const root=createRoot(target);
-try {
- root.render(<App repo={openRepository()}/>);
-} catch {
- root.render(<main><h1>Eluniva</h1><p role="alert">The development data connection is not configured. For this review, use the synthetic local setup or the approved loopback project configuration.</p></main>);
+async function start(){
+ try{
+  // Test infrastructure is a separate Vite mode used only by automated suites.
+  if(import.meta.env.DEV&&import.meta.env.MODE==='eluniva-test'){
+   const {openRepository}=await import('./data/repository');
+   root.render(<App repo={openRepository()}/>);return;
+  }
+  const clientId=import.meta.env.VITE_GOOGLE_CLIENT_ID?.trim();
+  const pickerKey=import.meta.env.VITE_ELUNIVA_PICKER_BROWSER_KEY?.trim();
+  const ownerEmail=import.meta.env.VITE_ELUNIVA_OWNER_EMAIL?.trim();
+  if(!clientId||!pickerKey||!ownerEmail)throw new Error('Connection setup incomplete.');
+  const approval=import.meta.env.VITE_ELUNIVA_PERSONAL_APPROVAL==='cleared';
+  root.render(<App repo={openPersonalPlanRepository(clientId,pickerKey,ownerEmail,approval)}/>);
+ }catch{
+  root.render(<main className="el-journal-shell"><section className="el-section"><h1>Eluniva</h1><p role="alert">Connect Eluniva to Google in your Mac configuration, then reopen it. No records have been opened.</p></section></main>);
+ }
 }
+void start();

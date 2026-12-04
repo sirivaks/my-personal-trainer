@@ -62,3 +62,10 @@
 .fit-shell .fit-list section,.fit-shell .fit-actions{min-width:0;max-width:100%}
 
 .el-date-actions>.el-day-arrow{min-inline-size:44px;min-block-size:44px;padding:0;flex:none;font-size:1.1em}
+
+.el-personal-link-files{display:grid;gap:1rem;margin:1rem 0}
+.el-personal-link-files>div{display:grid;gap:.5rem}
+.el-personal-link-files button{justify-self:start}
+.el-personal-link-date{display:grid;gap:.4rem;max-width:16rem}
+.el-personal-link-actions{display:flex;flex-wrap:wrap;align-items:center;gap:.75rem;margin-top:1.25rem}
+.el-personal-link-review{margin-top:1rem}

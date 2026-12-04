@@ -16,7 +16,7 @@ export default defineConfig({
     reducedMotion: 'reduce',
   },
   webServer: preview ? undefined : {
-    command: `npm run dev -- --host 127.0.0.1 --port ${port} --strictPort`,
+    command: `npm run dev -- --mode eluniva-test --host 127.0.0.1 --port ${port} --strictPort`,
     url: baseURL,
     reuseExistingServer: !process.env.CI,
     cwd: process.cwd(),

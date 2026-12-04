@@ -35,3 +35,4 @@ jobs:
       - run: npx playwright test --config e2e/sheets-plan-pilot.config.ts
       - run: npx playwright test --config e2e/live-synthetic-plan.config.ts
       - run: npx playwright test --config e2e/mac-plan-link.config.ts
+      - run: npx playwright test --config e2e/personal-plan.config.ts

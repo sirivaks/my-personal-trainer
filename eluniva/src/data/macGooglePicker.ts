@@ -1,14 +1,15 @@
 import {safeId} from './googleAuth';
-import {LINK_SOURCE,type SourceKind} from './macPlanLinkSources';
+import type {SourceKind} from './macPlanLinkSources';
+const mime={fitness:'application/vnd.google-apps.document',nutrition:'application/vnd.google-apps.spreadsheet'} as const;
 
-interface PickerView {setMimeTypes(value:string):PickerView}
+interface PickerView {setMimeTypes(value:string):PickerView;setMode?(mode:string):PickerView}
 interface PickerBuilder {
  addView(view:PickerView):PickerBuilder;setAppId(value:string):PickerBuilder;setDeveloperKey(value:string):PickerBuilder;
  setOAuthToken(value:string):PickerBuilder;setOrigin(value:string):PickerBuilder;setTitle(value:string):PickerBuilder;
  setCallback(cb:(r:unknown)=>void):PickerBuilder;
  build():{setVisible(show:boolean):void;dispose?:()=>void};
 }
-type PickerApi={DocsView:new()=>PickerView;PickerBuilder:new()=>PickerBuilder};
+type PickerApi={DocsView:new()=>PickerView;DocsViewMode?:{LIST:string};PickerBuilder:new()=>PickerBuilder};
 type PickerWindow=Window&{gapi?:{load(input:string,cb:{callback:()=>void;onerror:()=>void;timeout:number;ontimeout:()=>void}):void};
  google?:Window['google']&{picker?:PickerApi}};
 const getPicker=()=>(window as PickerWindow).google?.picker;
@@ -34,7 +35,7 @@ export function loadMacGooglePicker():Promise<PickerApi>{
  }).catch(e=>{work=undefined;throw e;});
  return work;
 }
-export async function pickMacPlanFile(kind:SourceKind,appId:string,key:string,token:string,signal:AbortSignal):Promise<string|null>{
+export async function pickMacPlanFile(kind:SourceKind,appId:string,key:string,token:string,signal:AbortSignal,mode?:'private'):Promise<string|null>{
  const api=await loadMacGooglePicker();
  if(signal.aborted)throw new Error('The Google session ended.');
  return new Promise((resolve,reject)=>{
@@ -50,15 +51,17 @@ export async function pickMacPlanFile(kind:SourceKind,appId:string,key:string,to
   const timer=window.setTimeout(abort,120000);
   signal.addEventListener('abort',abort,{once:true});
   try{
-   picker=new api.PickerBuilder().addView(new api.DocsView().setMimeTypes(LINK_SOURCE[kind].mime))
+   const view=new api.DocsView().setMimeTypes(mime[kind]);
+   if(mode==='private'&&api.DocsViewMode?.LIST)view.setMode?.(api.DocsViewMode.LIST);
+   picker=new api.PickerBuilder().addView(view)
     .setAppId(appId).setDeveloperKey(key).setOAuthToken(token).setOrigin(location.origin)
-    .setTitle(kind==='fitness'?'Choose the Fitness test document':'Choose the Nutrition test spreadsheet')
+    .setTitle(kind==='fitness'?'Choose the Fitness document':'Choose the Nutrition spreadsheet')
     .setCallback((value)=>{
      const result=value as {action?:unknown;docs?:{id?:unknown;mimeType?:unknown}[]}|null;
      if(result?.action==='cancel')finish(null);
      if(result?.action==='picked'){
       const file=result.docs?.length===1?result.docs[0]:null;
-      if(!file||!safeId(file.id)||file.mimeType!==LINK_SOURCE[kind].mime||signal.aborted)finish(null,true);
+      if(!file||!safeId(file.id)||file.mimeType!==mime[kind]||signal.aborted)finish(null,true);
       else finish(file.id);
      }
     }).build();

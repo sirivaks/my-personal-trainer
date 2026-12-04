@@ -4,7 +4,7 @@ const readPort=5174, writePort=5175
 const common={browserName:'chromium' as const,viewport:{width:390,height:844},actionTimeout:8_000,
   launchOptions:process.env.ELUNIVA_QA_CHROMIUM ? {executablePath:process.env.ELUNIVA_QA_CHROMIUM}:undefined}
 const config=(port:number,write:boolean)=>({
-  command:`npm run dev -- --host 127.0.0.1 --port ${port} --strictPort`,
+  command:`npm run dev -- --mode eluniva-test --host 127.0.0.1 --port ${port} --strictPort`,
   url:`http://127.0.0.1:${port}`,reuseExistingServer:false,cwd:process.cwd(),
   env:{VITE_ELUNIVA_TEST_PROGRAMMES:'true',VITE_SUPABASE_URL:'',VITE_SUPABASE_PUBLISHABLE_KEY:'',VITE_SUPABASE_ANON_KEY:'',
     VITE_ELUNIVA_BACKEND:'google-sheets',VITE_GOOGLE_CLIENT_ID:'synthetic.apps.googleusercontent.com',
