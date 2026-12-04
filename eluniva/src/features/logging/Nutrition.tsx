@@ -1,7 +1,7 @@
 import {NativeLinkedNutrition} from '../../components/NativeLinkedPlanViews';
 import type {NativeNutritionPlan} from '../../data/nutritionWorkbookImport';
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
-import type { FormEvent } from 'react';
+import type { FormEvent, ReactNode } from 'react';
 import { nutrientFields, parseNutrient } from './validation';
 import { formatNutrientSubtotal, NUTRIENT_LIMITS, summarizeNutrient, validNutrientAmount } from '../../domain/nutrition';
 import type { NutrientDetail, NutrientDetails, NutrientKey } from '../../domain/nutrition';
@@ -16,6 +16,7 @@ import './planned-menu.css';
 
 export interface NutritionProps {
   readOnly?: boolean;
+  journalSetup?: ReactNode;
   syntheticRotationAccountId?: string;
   rehearsalRotation?: RehearsalRotation;
   liveSyntheticPlan?: MealRotationPlan;
@@ -65,7 +66,7 @@ function makeDraft(date: string, mealSlot?: MealSlot, name = '', mode: Draft['mo
 }
 
 export function Nutrition({
-  date, plannedMeal, firstUse = false, meals, saveMeal, removeMeal, readOnly = false, syntheticRotationAccountId, rehearsalRotation, liveSyntheticPlan, nativeLinkedPlan, menuOpen: controlledMenu, onOpenMenu, onBackFromMenu, onOpenDiary, onDateChange,
+  date, plannedMeal, firstUse = false, meals, saveMeal, removeMeal, readOnly = false, journalSetup, syntheticRotationAccountId, rehearsalRotation, liveSyntheticPlan, nativeLinkedPlan, menuOpen: controlledMenu, onOpenMenu, onBackFromMenu, onOpenDiary, onDateChange,
 }: NutritionProps) {
   const id = useId();
   const [localMenu, setLocalMenu] = useState(false);
@@ -98,6 +99,7 @@ export function Nutrition({
     }
   }, [menuOpen]);
   const editor = useRef<HTMLInputElement>(null);
+  const setupHeading = useRef<HTMLHeadingElement>(null);
   const inFlight = useRef(false);
   // Keep the ID across storage failures, including failures after a write was accepted.
   const retry = useRef<{ fingerprint: string; id: string } | null>(null);
@@ -139,8 +141,11 @@ export function Nutrition({
   }, [entryFocus, id]);
   const formKey = form ? [form.mode, form.date, form.mealSlot, form.id].join(':') : '';
   useEffect(() => {
-    if (formKey) editor.current?.focus();
-  }, [formKey]);
+    if (formKey && !menuOpen) {
+      if (readOnly) setupHeading.current?.focus();
+      else editor.current?.focus();
+    }
+  }, [formKey, readOnly, menuOpen]);
   const loggedHere = meals.filter((meal) => meal.date === date);
   const history = meals.filter((meal) => meal.date !== date).sort((a, b) => b.date.localeCompare(a.date));
   const recent = meals.filter((meal) => meal.date <= date).reverse().sort((a, b) => b.date.localeCompare(a.date))
@@ -305,6 +310,49 @@ export function Nutrition({
     </div>;
   }
 
+  const inlineEntry = form?.mode !== 'edit' ? form?.mealSlot : undefined;
+  function renderEditor(form: Draft) {
+    if (readOnly) return journalSetup ? <section className="diary-editor" aria-labelledby={id + 'log-recovery'}>
+      <header className="meal-editor-intro">
+        <p>{slotName(form.mealSlot)} <span aria-hidden="true">·</span> <time dateTime={form.date}>{dateLabel(form.date)}</time></p>
+        <h2 id={id + 'log-recovery'} ref={setupHeading} tabIndex={-1}>Connect your journal to log food</h2>
+      </header>
+      {journalSetup}
+      <button className="secondary" type="button" onClick={() => closeEntry()}>Cancel draft</button>
+    </section> : null;
+    return <section className="diary-editor" aria-labelledby={id + 'editor-title'}>
+      <header className="meal-editor-intro">
+        <p>{slotName(form.mealSlot)} <span aria-hidden="true">·</span> <time dateTime={form.date}>{dateLabel(form.date)}</time></p>
+        <h2 id={id + 'editor-title'}>{form.mode === 'edit' ? 'Edit meal' : form.mode === 'repeat' ? 'Repeat meal' : 'Log food'}</h2>
+      </header>
+      <form key={formKey} onSubmit={submitMeal} noValidate className="controls">
+        <div className="meal-editor-field">
+          <label htmlFor={id + 'meal'}>Food name</label>
+          <input id={id + 'meal'} ref={editor} value={form.name} maxLength={80} disabled={pending} required
+            aria-invalid={invalid === 'meal' || undefined} aria-describedby={invalid === 'meal' && error ? id + 'meal-error' : undefined}
+            onChange={(event) => { const name=event.currentTarget.value; setDraft(current=>current ? { ...current, name } : current); }} />
+          {invalid === 'meal' && error && <p id={id + 'meal-error'} className="el-error" role="alert">{error}</p>}
+        </div>
+        {renderMetric('cal', 'Calories (kcal)')}
+        {form.mode === 'new' && !form.name.trim() && recent.length > 0 && <details className="meal-editor-nutrients">
+          <summary>Recent foods</summary>
+          <div className="row">{recent.map((meal) => <button className="secondary" type="button" key={meal.id}
+            onClick={() => start(makeDraft(form.date, form.mealSlot, '', 'repeat', meal))}>{meal.name}</button>)}</div>
+        </details>}
+        <details className="meal-editor-nutrients" open={forceOptional} onToggle={(event) => setForceOptional(event.currentTarget.open)}>
+          <summary><span>Optional nutrition values</span></summary>
+          <div className="meal-editor-metrics">{nutrientFields.filter(([key]) => key !== 'cal')
+            .map(([key, title, unit]) => renderMetric(key, (key === 'carbs' ? 'Carbohydrates' : title) + ' (' + unit + ')'))}</div>
+        </details>
+        {error && !invalid && !validationFocus && <p className="el-error meal-editor-save-error" role="alert">{error}</p>}
+        <div className="meal-editor-actions">
+          <button type="submit" disabled={pending}>Save</button>
+          <button type="button" className="secondary" disabled={pending} onClick={() => closeEntry()}>Cancel draft</button>
+        </div>
+      </form>
+    </section>;
+  }
+
   const totalPreviews = ([['calories', 'kcal'], ['protein', 'g']] as const).flatMap(([key, unit]) => {
     const coverage = summarizeNutrient(loggedHere, key);
     return coverage.supplied ? [formatNutrientSubtotal(coverage, unit) + (key === 'protein' ? ' protein' : '')] : [];
@@ -342,7 +390,7 @@ export function Nutrition({
     {!form && error && <p className="el-error" role="alert">{error}</p>}
   </div>;
   return <div className="nutrition-logging">
-    <section className="diary-intro"><h1>Nutrition diary</h1>{readOnly && <p>Read-only meal diary.</p>}</section>
+    <section className="diary-intro"><h1>Nutrition diary</h1>{readOnly && !journalSetup && <p>Read-only meal diary.</p>}</section>
     {firstUse&&<section className="diary-intro" aria-label="Get started with Nutrition"><h2>Start your nutrition diary</h2><p>No meal plan is linked yet.{!readOnly?' You can log a meal whenever you’re ready.':''}</p></section>}
     {loggedHere.length > 0 && <details className="diary-totals">
       <summary className="diary-totals-summary">
@@ -375,13 +423,13 @@ export function Nutrition({
         return <section className="diary-meal" key={value} aria-label={label}>
           <div className="diary-meal-heading">
             <h3>{label}</h3>
-            {!readOnly && <button className="secondary" type="button" disabled={pending}
+            {(!readOnly || journalSetup) && <button className="secondary" type="button" disabled={pending}
               aria-label={'Add food to ' + label.toLowerCase()} onClick={(event) => {
                 rememberOrigin(event.currentTarget); start(makeDraft(date, value));
               }}>Add food</button>}
           </div>
           {entries.length ? renderEntries(entries) : <p className="diary-empty">Nothing logged yet.</p>}
-
+          {form && inlineEntry === value && renderEditor(form)}
         </section>;
       })}
       {loggedHere.some((meal) => !meal.mealSlot) && <section className="diary-meal" aria-label="Unassigned">
@@ -389,37 +437,7 @@ export function Nutrition({
         {renderEntries(loggedHere.filter((meal) => !meal.mealSlot))}
       </section>}
     </section>
-    {form && !readOnly && <section className="diary-editor" aria-labelledby={id + 'editor-title'}>
-      <header className="meal-editor-intro">
-        <p>{slotName(form.mealSlot)} <span aria-hidden="true">·</span> <time dateTime={form.date}>{dateLabel(form.date)}</time></p>
-        <h2 id={id + 'editor-title'}>{form.mode === 'edit' ? 'Edit meal' : form.mode === 'repeat' ? 'Repeat meal' : 'Log food'}</h2>
-      </header>
-      <form key={formKey} onSubmit={submitMeal} noValidate className="controls">
-        <div className="meal-editor-field">
-          <label htmlFor={id + 'meal'}>Food name</label>
-          <input id={id + 'meal'} ref={editor} value={form.name} maxLength={80} disabled={pending} required
-            aria-invalid={invalid === 'meal' || undefined} aria-describedby={invalid === 'meal' && error ? id + 'meal-error' : undefined}
-            onChange={(event) => { const name=event.currentTarget.value; setDraft(current=>current ? { ...current, name } : current); }} />
-          {invalid === 'meal' && error && <p id={id + 'meal-error'} className="el-error" role="alert">{error}</p>}
-        </div>
-        {renderMetric('cal', 'Calories (kcal)')}
-        {form.mode === 'new' && !form.name.trim() && recent.length > 0 && <details className="meal-editor-nutrients">
-          <summary>Recent foods</summary>
-          <div className="row">{recent.map((meal) => <button className="secondary" type="button" key={meal.id}
-            onClick={() => start(makeDraft(form.date, form.mealSlot, '', 'repeat', meal))}>{meal.name}</button>)}</div>
-        </details>}
-        <details className="meal-editor-nutrients" open={forceOptional} onToggle={(event) => setForceOptional(event.currentTarget.open)}>
-          <summary><span>Optional nutrition values</span></summary>
-          <div className="meal-editor-metrics">{nutrientFields.filter(([key]) => key !== 'cal')
-            .map(([key, title, unit]) => renderMetric(key, (key === 'carbs' ? 'Carbohydrates' : title) + ' (' + unit + ')'))}</div>
-        </details>
-        {error && !invalid && !validationFocus && <p className="el-error meal-editor-save-error" role="alert">{error}</p>}
-        <div className="meal-editor-actions">
-          <button type="submit" disabled={pending}>Save</button>
-          <button type="button" className="secondary" disabled={pending} onClick={() => closeEntry()}>Cancel draft</button>
-        </div>
-      </form>
-    </section>}
+    {form && !inlineEntry && renderEditor(form)}
     {history.length > 0 && <details className="diary-history">
       <summary>Other dates</summary>
       {renderEntries(history)}

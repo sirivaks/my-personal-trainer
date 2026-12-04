@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {parseNativeFitness} from './nativeFitnessSource';
+import {linkedNativeWorkout,nativePlanDayIndex} from './nativeFitnessSchedule';
 
 const fixture = [
   'Orchard sample programme', 'Synthetic programme | 2 weeks | 2 gym days/week | 4 planned workouts | Maximum 35 minutes/session',
@@ -39,12 +40,21 @@ describe('native Fitness document (synthetic only)',()=>{
     expect(plan.notes[1]).toEqual({heading:'Two-week progression',text:'Week 2: Repeat, or use a gentler pace.'});
     expect(plan.notes[3]).toEqual({heading:'Safety and recovery rules',text:'Stop on new pain.'});
   });
+  it('starts the authored day 1 on a non-Monday and keeps the finite programme sequence',()=>{
+    const plan=parseNativeFitness(fixture,'2026-12-08');
+    expect(linkedNativeWorkout(plan,'2026-12-07')).toBeUndefined();
+    expect(linkedNativeWorkout(plan,'2026-12-08')?.label).toBe('Upper movement');
+    expect(linkedNativeWorkout(plan,'2026-12-09')?.kind).toBe('recovery');
+    expect(linkedNativeWorkout(plan,'2026-12-15')?.label).toBe('Upper movement');
+    expect(nativePlanDayIndex(plan,'2026-12-21')).toBe(13);
+    expect(linkedNativeWorkout(plan,'2026-12-22')).toBeUndefined();
+    expect(linkedNativeWorkout(plan,'2026-02-30')).toBeUndefined();
+  });
   it('fails closed for ambiguous layouts and unsafe inputs without echoing the source',()=>{
     expect(()=>parseNativeFitness(fixture.replace('Wednesday — Rest','Monday — Rest'),'2026-12-07')).toThrow(/must list Monday through Sunday/);
     expect(()=>parseNativeFitness(fixture.replace('1. Step-up — 2 × 6 each side','Secret actual value'),'2026-12-07')).toThrow(/^Unsupported Fitness document layout: missing workout exercises\.$/);
     expect(()=>parseNativeFitness(fixture.replace('2 gym days','3 gym days'),'2026-12-07')).toThrow(/count does not match/);
-    expect(()=>parseNativeFitness(fixture,'2026-12-08')).toThrow(/invalid Monday/);
-    expect(()=>parseNativeFitness(fixture,'2026-02-30')).toThrow(/invalid Monday/);
+    expect(()=>parseNativeFitness(fixture,'2026-02-30')).toThrow(/invalid start date/);
     expect(()=>parseNativeFitness(fixture+'\x00','2026-12-07')).toThrow(/invalid or oversized/);
   });
 });

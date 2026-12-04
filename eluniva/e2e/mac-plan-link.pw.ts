@@ -145,8 +145,9 @@ test((native?'Native layouts':'Legacy layout')+': linked files restore only for 
  expect(stored).toContain(docId);expect(stored).not.toContain(token);expect(stored).not.toContain('Harbor');expect(stored).not.toContain(subject);
  await page.getByRole('navigation').getByRole('button',{name:'Fitness',exact:true}).click();
  if(native){
-  await expect(page.getByRole('heading',{name:'Harbor test programme',exact:true})).toBeVisible();
-  await page.getByText('Test squat',{exact:true}).click();
+  await expect(page.getByRole('region',{name:'Training programme'})).toContainText('Harbor test programme');
+  await button('View workout').click();
+  await page.locator('summary').filter({hasText:'Test squat'}).click();
   await expect(page.getByText(/2 × 8–10 · Rest 45 sec/)).toBeVisible();
   if(evidence)await page.screenshot({path:evidence+'/fitness.png',fullPage:true});
  }else await expect(page.getByRole('region',{name:'Training programme'})).toContainText('Harbor test programme');
@@ -164,8 +165,7 @@ test((native?'Native layouts':'Legacy layout')+': linked files restore only for 
  if(native)await expect(page.getByRole('link',{name:'View daily menu'})).toBeVisible();
  else await expect(page.getByRole('link',{name:/Harbor test menu/})).toContainText('Test grain bowl');
  await page.getByRole('navigation').getByRole('button',{name:'Fitness',exact:true}).click();
- if(native)await expect(page.getByRole('heading',{name:'Updated Harbor test programme',exact:true})).toBeVisible();
- else await expect(page.getByRole('region',{name:'Training programme'})).toContainText('Updated Harbor test programme');
+ await expect(page.getByRole('region',{name:'Training programme'})).toContainText('Updated Harbor test programme');
  await signOut();subject='owner-synthetic-beta';
  const initialReads=contentReads;await signIn();
  await expect(button('Link my plans')).toBeVisible();

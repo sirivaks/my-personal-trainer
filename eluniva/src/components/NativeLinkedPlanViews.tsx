@@ -1,50 +1,14 @@
-import {useState} from 'react';
-import type {WorkoutLog} from '../domain/models';
 import {JournalIcon} from './JournalIcon';
-import type {NativeFitnessPlan} from '../data/nativeFitnessSource';
 import type {NativeNutritionPlan,NativeNutritionRecipe,NativeNutrients} from '../data/nutritionWorkbookImport';
 
 const weekday=(date:string)=>new Intl.DateTimeFormat('en-GB',{weekday:'long',timeZone:'UTC'}).format(new Date(date+'T12:00Z'));
-const dayOffset=(date:string,start:string)=>(Date.parse(date+'T12:00Z')-Date.parse(start+'T12:00Z'))/86_400_000;
 const label=(s:string)=>s.charAt(0).toUpperCase()+s.slice(1);
 const portion=(recipe:NativeNutritionRecipe)=>recipe.ingredients.flatMap(i=>i.quantity!==null&&i.unit?
  [i.quantity+' '+i.unit+' '+i.id.replace(/[_-]+/g,' ')]:[]);
 
-export function linkedNativeWorkout(plan:NativeFitnessPlan,date:string){
- const offset=dayOffset(date,plan.startDate);
- if(!Number.isInteger(offset)||offset<0||offset>=plan.weekCount*7)return undefined;
- return plan.days.find(d=>d.weekday.toLowerCase()===weekday(date).toLowerCase());
-}
 export function linkedNativeMenu(plan:NativeNutritionPlan,date:string){
  const day=plan.days[weekday(date) as keyof NativeNutritionPlan['days']];
  return day ? plan.menus.find(m=>m.id===day.menuId) : undefined;
-}
-export function NativeLinkedFitness({plan,date,logs=[],onComplete}:{plan:NativeFitnessPlan;date:string;logs?:WorkoutLog[];onComplete?:(log:WorkoutLog)=>Promise<void>}){
- const [pending,setPending]=useState(false),[message,setMessage]=useState('');
- const recorded=logs.some(item=>item.date===date&&(item.outcome==='completed'||item.outcome==='modified'));
- async function complete(name:string){
-  if(!onComplete||pending||recorded)return;
-  setPending(true);setMessage('');
-  try{await onComplete({id:'private-workout:'+date,date,name,outcome:'completed',loadKg:null});}
-  catch(error){setMessage(error instanceof Error?error.message:'Could not save the workout. Check your journal before retrying.');}
-  finally{setPending(false);}
- }
- const day=linkedNativeWorkout(plan,date);
- const offset=dayOffset(date,plan.startDate);
- return <section className="el-section" aria-labelledby="native-training-title">
-  <p className="el-kicker">Training programme</p><h1 id="native-training-title">{plan.name}</h1>
-  {!day?<p>No training is scheduled for this date.</p>:<>
-   <p className="el-kicker">Week {Math.floor(offset/7)+1} of {plan.weekCount} · {day.weekday}</p><h2>{day.label}</h2>
-   {day.steps.length>0&&<div className="el-log-panel">{day.steps.map((step,i)=><details key={i} className="el-steps-fold">
-     <summary><strong>{step.name}</strong>{step.optional&&' · Optional'}</summary>
-     <p className="el-kicker">{label(step.phase)}</p><p style={{whiteSpace:'pre-line'}}>{step.instruction}</p>
-    </details>)}</div>}
-   {day.kind==='session'&&(recorded?<p role="status">Workout recorded</p>:onComplete&&<div className="el-personal-link-actions"><button className="el-primary" type="button" disabled={pending} onClick={()=>void complete(day.label)}>Mark workout complete</button></div>)}
-   {message&&<p role="alert">{message}</p>}
-   {day.notes.length>0&&<details className="el-steps-fold"><summary>Session notes</summary>{day.notes.map((note,i)=><p key={i}>{note}</p>)}</details>}
-  </>}
-  {plan.notes.map((note,i)=><details key={i} className="el-steps-fold"><summary>{note.heading}</summary><p style={{whiteSpace:'pre-line'}}>{note.text}</p></details>)}
- </section>;
 }
 const nutrientLabels={calories:'Calories',protein:'Protein',carbs:'Carbohydrates',fat:'Fat',fibre:'Fibre'} as const;
 function NutrientList({values}:{values:NativeNutrients}){

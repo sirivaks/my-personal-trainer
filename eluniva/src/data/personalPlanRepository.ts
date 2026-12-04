@@ -1,3 +1,4 @@
+import {isNativePlanDate,linkedNativeWorkout,nativePlanDate} from './nativeFitnessSchedule';
 import type {Repository,RepositorySnapshot} from './repository';
 import {allowedGooglePilotOrigin} from './googlePilotOrigin';
 import {authorizeGoogle,preloadGoogle,safeId,type GrantSession} from './googleAuth';
@@ -9,11 +10,12 @@ import {makeLegacyPersonalJournal} from './legacyPersonalJournal';
 import type {Collection} from '../domain/ports';
 import {empty,type Snapshot,type Account} from '../domain/models';
 
-type LinkState=Readonly<{kind:'empty'|'linked'|'unavailable';reason?:'approval-required'|'files-unavailable'|'files-changed'|'session-ended';message?:string}>;
-export type PersonalPlanPreview=Readonly<{fitness:string;nutrition:string;startDate:string;workout?:string;meals?:readonly {name:string;portion?:string}[]}>;
+type LinkState=Readonly<{kind:'empty'|'linked'|'unavailable';reason?:'approval-required'|'files-unavailable'|'files-changed'|'session-ended';message?:string;startDate?:string}>;
+export type PersonalPlanPreview=Readonly<{fitness:string;nutrition:string;startDate:string;workout?:string;week?:readonly {date:string;label:string}[];meals?:readonly {name:string;portion?:string}[]}>;
 export type PersonalPlanLink={
  previewAllowed:boolean;
  activationApproved:boolean;
+ localKey(subject:string,kind:'safety'|'workout-draft'):string;
  status(subject:string):LinkState;
  pick(subject:string,kind:SourceKind):Promise<boolean>;
  preview(subject:string,startDate:string):Promise<PersonalPlanPreview>;
@@ -29,16 +31,12 @@ type Versions=Readonly<Record<SourceKind,string>>;
 type Saved=Readonly<{schema:1;ids:LinkIds;startDate:string;versions:Versions}>;
 const prefix='eluniva:mac:private-plan-links:v1:';
 const goodVersion=(v:unknown):v is string=>typeof v==='string'&&/^\d{1,25}$/.test(v);
-const validDate=(s:unknown):s is string=>{
- if(typeof s!=='string'||!/^20\d{2}-\d{2}-\d{2}$/.test(s))return false;
- const d=new Date(s+'T12:00:00Z');return Number.isFinite(+d)&&d.toISOString().slice(0,10)===s&&d.getUTCDay()===1;
-};
 const object=(v:unknown):v is Record<string,unknown>=>!!v&&typeof v==='object'&&!Array.isArray(v);
 const same=(a:Versions,b:Versions)=>a.fitness===b.fitness&&a.nutrition===b.nutrition;
 function decode(raw:string):Saved{
  if(raw.length>1024)throw new Error('Saved plan links are unavailable.');
  const v:unknown=JSON.parse(raw);
- if(!object(v)||Object.keys(v).sort().join(',')!=='ids,schema,startDate,versions'||v.schema!==1||!validDate(v.startDate)||
+ if(!object(v)||Object.keys(v).sort().join(',')!=='ids,schema,startDate,versions'||v.schema!==1||!isNativePlanDate(v.startDate)||
   !object(v.ids)||Object.keys(v.ids).sort().join(',')!=='fitness,nutrition'||!safeId(v.ids.fitness)||!safeId(v.ids.nutrition)||v.ids.fitness===v.ids.nutrition||
   !object(v.versions)||Object.keys(v.versions).sort().join(',')!=='fitness,nutrition'||!goodVersion(v.versions.fitness)||!goodVersion(v.versions.nutrition))
   throw new Error('Saved plan links are unavailable.');
@@ -157,8 +155,8 @@ export function openPersonalPlanRepository(clientId:string,pickerKey:string,owne
    const saved=decode(raw);
    const plans=await source.contents(g,saved.ids,saved.startDate);
    if(current(subject).g!==g||localStorage.getItem(storageKey)!==raw)throw new Error('Plan selection changed.');
-   if(!same(saved.versions,plans.versions)){state={kind:'unavailable',reason:'files-changed',message:'A linked file has changed. Review both files before you activate the updated plans.'};return {...empty};}
-   state={kind:'linked'};return snapshot(plans);
+   if(!same(saved.versions,plans.versions)){state={kind:'unavailable',reason:'files-changed',startDate:saved.startDate,message:'A linked file has changed. Review both files before you activate the updated plans.'};return {...empty};}
+   state={kind:'linked',startDate:saved.startDate};return snapshot(plans);
   }catch(error){
    if(current(subject).g!==g)throw new Error('Sign in with the approved Google account again.');
    const safe=error instanceof Error&&/^(Google |A source changed|The (?:Fitness|Nutrition)|Choose the original|Saved plan links)/.test(error.message)?error.message:undefined;
@@ -167,6 +165,7 @@ export function openPersonalPlanRepository(clientId:string,pickerKey:string,owne
  }
  const personalPlanLink:PersonalPlanLink={
   activationApproved,previewAllowed:previewApproved,
+  localKey(subject,kind){return current(subject).storageKey+':'+kind+':v1';},
   status(subject){try{current(subject);return state;}catch{return {kind:'unavailable',reason:'session-ended'};}},
   cancel(subject){current(subject);ready=null;selected={};},
   async pick(subject,kind){
@@ -181,7 +180,7 @@ export function openPersonalPlanRepository(clientId:string,pickerKey:string,owne
   async preview(subject,startDate){
    const {g,storageKey}=access(subject);begin(g);ready=null;
    try{
-    if(!validDate(startDate))throw new Error('Choose a Monday start date.');
+    if(!isNativePlanDate(startDate))throw new Error('Choose a valid start date.');
     if(!safeId(selected.fitness)||!safeId(selected.nutrition)||selected.fitness===selected.nutrition)
      throw new Error('Choose both private files first.');
     const ids={fitness:selected.fitness,nutrition:selected.nutrition};
@@ -190,10 +189,12 @@ export function openPersonalPlanRepository(clientId:string,pickerKey:string,owne
     if(current(subject).g!==g||(activationApproved&&localStorage.getItem(storageKey)!==previous)||
      !goodVersion(plans.versions.fitness)||!goodVersion(plans.versions.nutrition))throw new Error('Plan access changed. Review again.');
     if(activationApproved)ready={binding:{schema:1,ids,startDate,versions:plans.versions},plans,previous};
-    const day=plans.fitness.days.find(item=>item.weekday==='Monday');
-    const menu=plans.nutrition.menus.find(item=>item.id===plans.nutrition.days.Monday.menuId);
+    const day=linkedNativeWorkout(plans.fitness,startDate);
+    const menuWeekday=new Intl.DateTimeFormat('en-GB',{weekday:'long',timeZone:'UTC'}).format(new Date(startDate+'T12:00Z')) as keyof typeof plans.nutrition.days;
+    const menu=plans.nutrition.menus.find(item=>item.id===plans.nutrition.days[menuWeekday]?.menuId);
+    const week=plans.fitness.days.map(({label},offset)=>({date:nativePlanDate(startDate,offset),label}));
     const meals=menu?.recipes.map(recipe=>({name:recipe.name,portion:recipe.ingredients.flatMap(item=>item.quantity!==null&&item.unit?[item.quantity+' '+item.unit+' '+item.id.replace(/[_-]+/g,' ')]:[]).join(', ')}));
-    return {fitness:plans.fitness.name,nutrition:'Monday’s planned meals',startDate,workout:day?.label,meals};
+    return {fitness:plans.fitness.name,nutrition:menuWeekday+'’s planned meals',startDate,workout:day?.label,week,meals};
    }finally{end(g);}
   },
   async confirm(subject){
@@ -210,7 +211,7 @@ export function openPersonalPlanRepository(clientId:string,pickerKey:string,owne
       !same(candidate.binding.versions,fresh.versions)||JSON.stringify(candidate.plans)!==JSON.stringify(fresh))
       throw new Error('Linked files changed. Review both plans again.');
      try{localStorage.setItem(storageKey,JSON.stringify(candidate.binding));}catch{throw new Error('This browser could not save your file connections. Allow local storage, then review and try again.');}
-     ready=null;selected={};state={kind:'linked'};return merge(snapshot(fresh),await readJournal(subject));
+     ready=null;selected={};state={kind:'linked',startDate:candidate.binding.startDate};return merge(snapshot(fresh),await readJournal(subject));
     });
    }finally{end(g);}
   },

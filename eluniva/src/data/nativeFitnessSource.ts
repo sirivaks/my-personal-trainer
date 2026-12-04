@@ -1,3 +1,4 @@
+import {isNativePlanDate} from './nativeFitnessSchedule';
 import type { ProgrammePhase } from '../domain/programmeImport';
 
 export const nativeFitnessWeekdays = ['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'] as const;
@@ -111,9 +112,7 @@ export function parseNativeFitness(text:string,startDate:string):NativeFitnessPl
       const n=character.codePointAt(0)!;
       return (n<32&&n!==9&&n!==10&&n!==13)||(n>=127&&n<=159)||(n>=8234&&n<=8238)||(n>=8294&&n<=8297);
     })) return invalid('invalid or oversized document');
-  if(!/^20\d{2}-\d{2}-\d{2}$/.test(startDate)) return invalid('invalid Monday start date');
-  const date=new Date(startDate+'T12:00:00Z');
-  if(Number.isNaN(+date)||date.toISOString().slice(0,10)!==startDate||date.getUTCDay()!==1) return invalid('invalid Monday start date');
+  if(!isNativePlanDate(startDate)) return invalid('invalid start date');
   const rows=text.replace(/^\uFEFF/,'').split(/\r\n?|\n/).map(line=>line.trim()).filter(Boolean);
   if(rows.length>900||rows.some(line=>line.length>1800)) return invalid('invalid or oversized document');
   const first=rows.findIndex(row=>/^weekly schedule$/i.test(row));

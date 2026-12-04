@@ -91,3 +91,9 @@ nav button{border-radius:0}
 .el-preview-start p{margin-block:0 .5rem}
 .el-home-workout .el-kicker{margin-block:0 .35rem}
 .el-home-workout p:not(.el-kicker){color:var(--el-muted);margin-block:0 .75rem}
+
+/* The mobile crop stays unchanged. Desktop honours the uncropped original photograph. */
+@media(min-width:780px){
+ .el-home > .el-image{aspect-ratio:4/3;max-block-size:none}
+ .el-home > .el-image img{object-fit:contain;object-position:center}
+}

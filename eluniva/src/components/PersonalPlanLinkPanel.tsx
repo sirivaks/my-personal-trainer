@@ -3,11 +3,8 @@ import type {PersonalPlanLink,PersonalPlanPreview} from '../data/personalPlanRep
 import type {RepositorySnapshot} from '../data/repository';
 import type {SourceKind} from '../data/macPlanLinkSources';
 
-const weekStart=(today:string)=>{
- const d=new Date(today+'T12:00Z');
- d.setUTCDate(d.getUTCDate()-((d.getUTCDay()+6)%7));
- return d.toISOString().slice(0,10);
-};
+import {isNativePlanDate} from '../data/nativeFitnessSchedule';
+const shortDate=(date:string)=>new Intl.DateTimeFormat(undefined,{weekday:'short',month:'short',day:'numeric',timeZone:'UTC'}).format(new Date(date+'T12:00Z'));
 type PlanAction='fitness'|'nutrition'|'review'|'activate';
 const pendingCopy:Record<PlanAction,string>={
  fitness:'Waiting for your Fitness document in Google Picker.',
@@ -39,7 +36,7 @@ function explainError(error:unknown,action:PlanAction){
 }
 export function PersonalPlanLinkPanel({link,subject,today,onLinked}:{link:PersonalPlanLink;subject:string;today:string;onLinked:(s:RepositorySnapshot)=>void}){
  const [open,setOpen]=useState(false),[fitness,setFitness]=useState(false),[nutrition,setNutrition]=useState(false);
- const [preview,setPreview]=useState<PersonalPlanPreview|null>(null),[start,setStart]=useState(()=>weekStart(today));
+ const [preview,setPreview]=useState<PersonalPlanPreview|null>(null),[start,setStart]=useState(today);
  const [operation,setOperation]=useState<PlanAction|null>(null),[message,setMessage]=useState('');
  const pending=useRef(false);
  const busy=operation!==null;
@@ -55,27 +52,27 @@ export function PersonalPlanLinkPanel({link,subject,today,onLinked}:{link:Person
   setPreview(null);
   if(await link.pick(subject,kind))(kind==='fitness'?setFitness:setNutrition)(true);
  });
- const day=new Date(start+'T12:00Z');
- const dateValid=/^20\d\d-\d\d-\d\d$/.test(start)&&Number.isFinite(+day)&&day.toISOString().slice(0,10)===start&&day.getUTCDay()===1;
+ const dateValid=isNativePlanDate(start);
  const linked=state.kind==='linked', unavailable=state.kind==='unavailable';
  return <section id="personal-plan-link" className="el-section el-personal-link" aria-labelledby="personal-link-title">
   <h2 id="personal-link-title">{linked?'Your plans are connected':unavailable&&link.previewAllowed?'Your plans couldn’t be opened':'Link your plans'}</h2>
   {!link.previewAllowed?<p>Plan linking is waiting for access verification. Your files have not been opened.</p>:
-  !open?<><p>{unavailable?(state.message??'Check the file permissions in Drive or choose your original files again.'):linked?'Eluniva reopens your connected plans when you sign in.':'Choose your existing Fitness document and Nutrition spreadsheet. The originals stay unchanged.'}</p><button type="button" className={linked?'secondary':'el-primary'} onClick={()=>setOpen(true)}>{linked?'Manage plan connections':unavailable?'Choose files again':'Choose your files'}</button></>:
+  !open?<><p>{unavailable?(state.message??'Check the file permissions in Drive or choose your original files again.'):linked?'Eluniva reopens your connected plans when you sign in.':'Choose your existing Fitness document and Nutrition spreadsheet. The originals stay unchanged.'}</p><button type="button" className={linked?'secondary':'el-primary'} onClick={()=>{setStart(state.startDate??today);setOpen(true);}}>{linked?'Manage plan connections':unavailable?'Choose files again':'Choose your files'}</button></>:
   <>
    {!link.activationApproved&&<p>Read-only verification. Reviewing your files won’t activate them or save their links.</p>}
    <div className="el-personal-link-files">
     <div><strong>Fitness document</strong><button type="button" className="secondary" disabled={busy} onClick={()=>void choose('fitness')}>{fitness?'Change Fitness document':'Choose Fitness document'}</button></div>
     <div><strong>Nutrition spreadsheet</strong><button type="button" className="secondary" disabled={busy} onClick={()=>void choose('nutrition')}>{nutrition?'Change Nutrition spreadsheet':'Choose Nutrition spreadsheet'}</button></div>
    </div>
-   <label className="el-personal-link-date">Training week starts
+   <label className="el-personal-link-date">Programme start date
     <input type="date" value={start} disabled={busy} onChange={e=>{setStart(e.currentTarget.value);setPreview(null);setMessage('');}}/>
    </label>
-   {!dateValid&&<p>Choose a Monday.</p>}
+   {!dateValid&&<p>Choose a valid date.</p>}
    <div role="status" aria-atomic="true"><p hidden={!operation&&!preview}>{operation?pendingCopy[operation]:preview?(link.activationApproved?'Both plans opened. Review the details before activating.':'Read-only review complete. No plan was activated.'):''}</p></div>
    {message&&<p role="alert">{message}</p>}
    {preview&&<section aria-label="Private plan preview" className="el-personal-link-review">
     <p><strong>{preview.fitness}</strong><br/>Starts <time dateTime={preview.startDate}>{preview.startDate}</time>{preview.workout&&<> · {preview.workout}</>}</p>
+    {preview.week&&<details><summary>See the first training week</summary><ul>{preview.week.map(day=><li key={day.date}><time dateTime={day.date}>{shortDate(day.date)}</time> · {day.label}</li>)}</ul></details>}
     <p><strong>{preview.nutrition}</strong></p>
     {preview.meals&&preview.meals.length>0&&<ul>{preview.meals.map((meal,i)=><li key={i}>{meal.name}{meal.portion?' · '+meal.portion:''}</li>)}</ul>}
    </section>}

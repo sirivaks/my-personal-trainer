@@ -38,7 +38,7 @@ or use a network bind such as `0.0.0.0`.
 
 With the local setting at `preview`, sign in as the Google account that owns the
 files. Choose **Choose your files**, then select the existing Fitness Doc and
-Nutrition Sheet in Google Picker. Choose the training start Monday and press
+Nutrition Sheet in Google Picker. Accept today as the start date or choose another date, then press
 **Review both plans**. Confirm privately that the workout and the menu are yours.
 There must be no **Activate plans** button. The app saves neither file connection
 nor plan contents in this mode. Sign out once the check is done. Report only
@@ -49,8 +49,9 @@ whether the preview worked, or the exact app error; don't send plan details.
 Once cleared and approved, the local configuration sets
 `VITE_ELUNIVA_PERSONAL_APPROVAL=cleared`. Restart Vite. Choose **Sign in with Google**,
 then **Choose your files**. In Google Picker select the existing approved native
-Fitness Doc and Nutrition Sheet. Choose the intended training week’s Monday, review
-the resolved first day, then select **Activate plans**. Eluniva does not modify the
+Fitness Doc and Nutrition Sheet. Today is selected by default. Choose another start date only if you want the
+first workout on that date. In the review, **See the first training week** shows the
+actual shifted dates. Select **Activate plans** to save the date and links. Eluniva does not modify the
 sources. Subsequent sign-ins in the same browser can restore the links without Picker.
 Expired authorization, revoked permissions or changed sources require reconnecting
 or re-reviewing; they never display fallback data.
@@ -67,8 +68,9 @@ can create one empty, owner-only Google Sheet for new records. This does not
 duplicate either plan or replace older entries. If creation becomes uncertain,
 check Drive before attempting to create a journal again.
 
-After connecting, add food from the Nutrition diary or mark a scheduled workout
-complete in Fitness. Reopening the same Mac browser should reload confirmed
+Add food directly under Breakfast, Lunch, Dinner or Snack in the Nutrition diary.
+If your journal is not yet connected, the same meal action provides the connection
+steps. In Fitness, open a day and follow the workout through to Finish. Reopening the same Mac browser should reload confirmed
 records. Review Progress for past entries and summaries. Do not use the old
 development workbook. The app refuses shared or unverified journal files.
 
