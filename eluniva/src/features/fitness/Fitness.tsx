@@ -4,6 +4,7 @@ import {syntheticActivation,syntheticProgramme,type ProgrammeActivation} from '.
 import { addDays, guideFor, logStatus, monday, parseLoad, previousExerciseActual, sessionOutcome, stopBlocks, validDay } from './fitness-domain'
 import { parseWorkoutActual, WORKOUT_ACTUAL_MAX } from '../../domain/workoutActuals'
 import { MonthPicker, trainingDayMark } from './MonthPicker'
+import { ProgrammeImportPreview } from './ProgrammeImportPreview'
 import { readWorkoutDraft, storeWorkoutDraft, type ExerciseDraft, type SessionAnchor, type SessionDraft, type SavedWorkoutDraft } from './workout-draft'
 import { COOLDOWN_SOURCES, type CooldownStep } from './cooldown'
 import './fitness.css'
@@ -30,6 +31,7 @@ type WorkoutProps={
   onTrainingChange?:(active:boolean)=>void
   programme?:ProgrammeActivation
   activateProgramme?:()=>Promise<void>
+  syntheticProgrammePreview?:boolean
   initialView?:'atelier'|'week'|'detail'
 }
 const visual={
@@ -84,7 +86,7 @@ function CooldownGuide({steps,active=false}:{steps:readonly CooldownStep[];activ
   </>
 }
 const blankSession=():SessionDraft=>({rest:false,load:'',step:0,phase:'warmup',states:{},actuals:{}})
-export function Fitness({date, today, days, logs, saveWorkout, removeWorkout, onDateChange,customWorkouts=[],saveCustomWorkouts,scheduledWorkouts=[],safetyBlocks=[],blockDate,scheduleCustom,readOnly=false,recoveryStorageKey,onTrainingChange,programme,activateProgramme,initialView='atelier'}:WorkoutProps) {
+export function Fitness({date, today, days, logs, saveWorkout, removeWorkout, onDateChange,customWorkouts=[],saveCustomWorkouts,scheduledWorkouts=[],safetyBlocks=[],blockDate,scheduleCustom,readOnly=false,recoveryStorageKey,onTrainingChange,programme,activateProgramme,syntheticProgrammePreview=false,initialView='atelier'}:WorkoutProps) {
   const baseToday=useRef(today??date).current
   const [customActive,setCustomActive]=useState<CustomWorkout|null>(null)
   const [customName,setCustomName]=useState('')
@@ -299,6 +301,9 @@ export function Fitness({date, today, days, logs, saveWorkout, removeWorkout, on
     <section aria-label="Fitness collection" className="fit-list">
       <div><section aria-label="Training programme"><h2>Programme</h2><p>{programme?syntheticProgramme.name+' · Starts '+readable(programme.startDate):days.length?'Active demo training plan':'No active weekly plan'}</p>
       {activateProgramme&&!programme&&!readOnly&&(confirmProgramme?<div><p>{syntheticProgramme.name}: two fixed weeks starting {readable(syntheticActivation.startDate)}. Existing plans and records stay as they are.</p><div className="fit-actions"><Primary disabled={pending} onClick={()=>void confirmProgrammeActivation()}>Confirm activation</Primary><LinkButton disabled={pending} onClick={()=>setConfirmProgramme(false)}>Cancel</LinkButton></div></div>:<button className="fit-small" type="button" disabled={pending} onClick={()=>setConfirmProgramme(true)}>Activate programme</button>)}</section><LinkButton disabled={pending} onClick={togglePlan}>View week</LinkButton></div>
+      {syntheticProgrammePreview&&!readOnly&&<ProgrammeImportPreview defaultStartDate={addDays(baseToday,28)} existingDates={new Set([
+        ...days.map(day=>day.date),...logs.map(log=>log.date),...scheduledWorkouts.map(workout=>workout.date),...safetyBlocks,
+      ])}/>}
       {!readOnly&&saveCustomWorkouts&&<div><section><h2>My workouts</h2><p>Reusable routines, separate from your plan</p></section><div className="fit-actions"><LinkButton onClick={()=>move('custom')}>Open collection</LinkButton><LinkButton onClick={()=>openComposer()}>Create workout</LinkButton></div></div>}
       <div><section><h2>Exercise library</h2><p>Movement reference and setup cues</p></section><LinkButton onClick={()=>move('library')}>Browse</LinkButton></div>
       <div><section><h2>Training history</h2><p>{logs.length?'Review your saved workout records':'No workout records yet'}</p></section><LinkButton onClick={()=>move('history')}>View history</LinkButton></div>

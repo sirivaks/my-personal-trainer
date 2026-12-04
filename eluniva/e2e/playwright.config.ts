@@ -4,7 +4,7 @@ const preview = process.env.ELUNIVA_QA_URL
 const baseURL = preview || `http://127.0.0.1:${port}`
 export default defineConfig({
   testDir: '.',
-  testMatch: process.env.ELUNIVA_QA_BACKEND ? 'supabase.pw.ts' : ['app.pw.ts','home-context.pw.ts','workout-recovery.pw.ts','nutrition.pw.ts'],
+  testMatch: process.env.ELUNIVA_QA_BACKEND ? 'supabase.pw.ts' : ['app.pw.ts','home-context.pw.ts','workout-recovery.pw.ts','nutrition.pw.ts','programme-import.pw.ts'],
   timeout: 90_000,
   fullyParallel: false,
   use: {

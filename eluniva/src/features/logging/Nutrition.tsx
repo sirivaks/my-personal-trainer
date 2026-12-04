@@ -5,6 +5,7 @@ import { formatNutrientSubtotal, NUTRIENT_LIMITS, parseNutrientSource, summarize
 import type { NutrientDetail, NutrientDetails, NutrientKey } from '../../domain/nutrition';
 import type { NutrientField, NutritionInput, SuppliedNutrients } from './validation';
 import type { MealLog, MealSlot } from '../../domain/models';
+import { MealRotationPreview } from './MealRotationPreview';
 import './logging.css';
 
 export interface MealOption {
@@ -13,6 +14,7 @@ export interface MealOption {
 }
 export interface NutritionProps {
   readOnly?: boolean;
+  syntheticRotationPreview?: boolean;
   date: string;
   options?: readonly MealOption[];
   plannedMeal: string | null;
@@ -62,7 +64,7 @@ function makeDraft(date: string, mealSlot?: MealSlot, name = '', mode: Draft['mo
 }
 
 export function Nutrition({
-  date, options, plannedMeal, onSelectMeal, meals, saveMeal, removeMeal, readOnly = false,
+  date, options, plannedMeal, onSelectMeal, meals, saveMeal, removeMeal, readOnly = false, syntheticRotationPreview = false,
 }: NutritionProps) {
   const id = useId();
   const editor = useRef<HTMLInputElement>(null);
@@ -301,6 +303,7 @@ export function Nutrition({
       {!readOnly && <div className="row">{mealOptions.map((option) => <button key={option.id} type="button" className="secondary"
         aria-pressed={selected === option.name} disabled={pending || !!form}
         onClick={() => chooseMeal(option)}>{option.name}</button>)}</div>}
+      {syntheticRotationPreview && !readOnly && <MealRotationPreview date={date} />}
       {!form && !entrySlot && error && !deleteId && <p className="el-error" role="alert">{error}</p>}
     </details>
     <p className="diary-feedback" role="status">{status}</p>
