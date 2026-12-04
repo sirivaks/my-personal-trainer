@@ -8,3 +8,8 @@ export function allowedGooglePilotOrigin(origin:string, clientId:string, develop
  if(clientId===SIMULATED_OAUTH_CLIENT) return development&&SIMULATED_ORIGINS.has(origin);
  return origin===MAC_QA_ORIGIN&&/^[0-9]{6,}-[A-Za-z0-9_-]{10,}\.apps\.googleusercontent\.com$/.test(clientId);
 }
+
+// The planning mock is not available on the founder OAuth origin or a built site.
+export function allowedSheetsPlanRehearsal(origin:string, clientId:string, development:boolean):boolean {
+ return development&&clientId===SIMULATED_OAUTH_CLIENT&&origin==='http://127.0.0.1:5175';
+}

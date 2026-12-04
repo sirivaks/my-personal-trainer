@@ -69,3 +69,22 @@ describe('fictional meal planning persistence', () => {
     await expect(writeLocalMealRotation(fake, locks, 'rowan', { raw: null, plan: null }, plan)).rejects.toThrow(/could not be verified/);
   });
 });
+
+describe('authored nutrition targets', () => {
+  it('round-trips only explicit amounts and their source, preserving legacy payloads without targets', async () => {
+    const { storage, locks } = fixture();
+    const proposal:MealRotationPlan={...plan,targets:{calories:1875,protein:93.25,fibre:0,source:'Fictional QA plan'}};
+    const saved=await writeLocalMealRotation(storage,locks,'rowan',{raw:null,plan:null},proposal);
+    expect(saved.plan).toStrictEqual(proposal);
+    expect(readLocalMealRotation(storage,'rowan').plan).toStrictEqual(proposal);
+    expect(putRotationRecipe(proposal,{id:'new',name:'Recipe',method:'Stir.'}).targets).toEqual(proposal.targets);
+    expect(validateMealRotationPlan(plan)).not.toHaveProperty('targets');
+  });
+  it('rejects missing evidence, extraneous fields, coercion, nonfinite numbers, and misleading precision', () => {
+    for (const targets of [
+      {source:'Fixture'}, {protein:4}, {calories:'1875',source:'Fixture'}, {fibre:1000,source:'Fixture'},
+      {carbs:-1,source:'Fixture'}, {fat:Infinity,source:'Fixture'}, {protein:1.231,source:'Fixture'},
+      {protein:4,source:'Fixture\nentry'}, {protein:4,source:'Fixture',salt:1},
+    ]) expect(()=>validateMealRotationPlan({...plan,targets})).toThrow();
+  });
+});

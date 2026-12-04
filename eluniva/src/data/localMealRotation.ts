@@ -1,6 +1,7 @@
 import { DEMO_ACCOUNTS, MEAL_SLOTS, type MealSlot } from '../domain/models';
+import { NUTRIENT_LIMITS, parseNutrientSource, validNutrientAmount, type NutrientKey } from '../domain/nutrition';
 import {
-  ROTATION_WEEKDAYS, createMealRotation, resolveMealRotationDay, type MealRotation, type PlannedMealSwap,
+  ROTATION_WEEKDAYS, createMealRotation, resolveMealRotationDay, type MealRotationPlan,
   type Recipe, type RotationDay, type RotationWeekday,
 } from '../domain/mealRotation';
 
@@ -9,7 +10,7 @@ export const MAX_ROTATION_MENUS = 8;
 const MAX_ROTATION_SWAPS = 180;
 const MAX_ROTATION_CHARS = 96_000;
 const ACTIVE_SESSION_KEY = 'eluniva:synthetic:active:v1';
-export type MealRotationPlan = Readonly<{ rotation: MealRotation; swaps: readonly PlannedMealSwap[] }>;
+export type { MealPlanTargets, MealRotationPlan } from '../domain/mealRotation';
 type RotationEnvelope = { version: 1; owner: string; plan: MealRotationPlan };
 type LocalStore = Pick<Storage, 'getItem' | 'setItem'>;
 type LocalLocks = Pick<LockManager, 'request'>;
@@ -32,7 +33,7 @@ function list(value: unknown, max: number): unknown[] {
 }
 
 export function validateMealRotationPlan(value: unknown): MealRotationPlan {
-  const p = record(value, ['rotation', 'swaps']);
+  const p = record(value, ['rotation', 'swaps'], ['targets']);
   const r = record(p.rotation, ['recipes', 'menus', 'week']);
   const recipes = list(r.recipes, MAX_ROTATION_RECIPES).map(value => {
     const item = record(value, ['id', 'name', 'method'], ['portion']);
@@ -66,7 +67,19 @@ export function validateMealRotationPlan(value: unknown): MealRotationPlan {
     used.add(date + ':' + slot);
     return { date, slot, recipeId };
   });
-  return { rotation, swaps };
+  if (!Object.hasOwn(p, 'targets')) return { rotation, swaps };
+  const nutrientKeys = Object.keys(NUTRIENT_LIMITS) as NutrientKey[];
+  const rawTargets = record(p.targets, ['source'], nutrientKeys);
+  const source = parseNutrientSource(rawTargets.source);
+  const targets: Partial<Record<NutrientKey, number>> = {};
+  for (const key of nutrientKeys) {
+    if (!Object.hasOwn(rawTargets, key)) continue;
+    const amount = rawTargets[key];
+    if (!validNutrientAmount(amount, key) || Math.abs(amount * 100 - Math.round(amount * 100)) > 1e-7) throw invalid();
+    targets[key] = amount;
+  }
+  if (!source || !Object.keys(targets).length) throw invalid();
+  return { rotation, swaps, targets: { ...targets, source } };
 }
 
 /** A recipe ID is stable; refuse deletion until all planned uses have been removed. */

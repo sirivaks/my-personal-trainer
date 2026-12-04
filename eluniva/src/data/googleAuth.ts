@@ -1,7 +1,11 @@
 import type {Account} from '../domain/models';
+import {REHEARSAL_TOKEN} from './sheetsPlanRehearsal';
+import {allowedSheetsPlanRehearsal} from './googlePilotOrigin';
 import {SHEETS_MAX_EVENTS} from './sheetsCodec';
 export const TEST_WORKBOOK_TITLE='Eluniva Synthetic QA';
 export const WRITE_WORKBOOK_TITLE='Eluniva Synthetic Write QA';
+export const REHEARSAL_WORKBOOK_TITLE='Eluniva Synthetic Plans Rehearsal';
+const rehearsalHost='https://eluniva-fixtures.invalid';
 export const DRIVE_FILE_SCOPE='https://www.googleapis.com/auth/drive.file';
 export const GIS_URL='https://accounts.google.com/gsi/client';
 const API_DRIVE='https://www.googleapis.com/drive/v3/files/';
@@ -15,6 +19,7 @@ const object=(value:unknown):value is Record<string,unknown>=>!!value&&typeof va
 function environmentFor(title:string) {
  if(title===TEST_WORKBOOK_TITLE)return 'synthetic-read';
  if(title===WRITE_WORKBOOK_TITLE)return 'synthetic-write';
+ if(title===REHEARSAL_WORKBOOK_TITLE)return 'synthetic-plans-rehearsal';
  throw new Error('Invalid synthetic workbook title.');
 }
 export async function syntheticWorkbookBinding(subject:string,title:string):Promise<WorkbookBinding>{
@@ -34,7 +39,7 @@ type IdClient={initTokenClient(options:{
  callback:(grant:Grant)=>void;error_callback:()=>void;
  }):{requestAccessToken(options:{prompt:string}):void}};
 declare global{interface Window{google?:{accounts?:{oauth2?:IdClient}}}}
-export type GrantSession={account:Account;accessToken:string;expiresAt:number;controller:AbortController;sheetId?:string;};
+export type GrantSession={account:Account;accessToken:string;expiresAt:number;controller:AbortController;sheetId?:string;rehearsal?:boolean;};
 const scopeIsExact=(scope='')=>{
  const list=new Set(scope.split(/\s+/).filter(Boolean));
  return list.has(DRIVE_FILE_SCOPE)&&list.has('openid')&&[...list].every(s=>s===DRIVE_FILE_SCOPE||s==='openid');
@@ -50,22 +55,23 @@ export function ownerOnly(file:unknown,id:string,title=TEST_WORKBOOK_TITLE) {
 export class SheetsAccessError extends Error {
  constructor(public readonly status:number, message:string){super(message);}
 }
-async function json(url:string,session:Pick<GrantSession,'accessToken'|'controller'|'expiresAt'>,data?:unknown,method=data?'POST':'GET'):Promise<unknown>{
+async function json(url:string,session:Pick<GrantSession,'accessToken'|'controller'|'expiresAt'|'rehearsal'>,data?:unknown,method=data?'POST':'GET'):Promise<unknown>{
  if(session.controller.signal.aborted||Date.now()>=session.expiresAt)throw new SheetsAccessError(401,'Google authorization expired.');
- const response=await fetch(url,{method,credentials:'omit',cache:'no-store',redirect:'error',
-  headers:{Authorization:'Bearer '+session.accessToken,...(data?{'Content-Type':'application/json'}:{})},
+ const requestUrl=session.rehearsal?rehearsalHost+new URL(url).pathname+new URL(url).search:url;
+ const response=await fetch(requestUrl,{method,credentials:'omit',cache:'no-store',redirect:'error',
+  headers:{...(session.rehearsal?{}:{Authorization:'Bearer '+session.accessToken}),...(data?{'Content-Type':'application/json'}:{})},
   signal:AbortSignal.any([session.controller.signal,AbortSignal.timeout(15000)]),...(data?{body:JSON.stringify(data)}:{})});
  if(session.controller.signal.aborted||Date.now()>=session.expiresAt)throw new SheetsAccessError(401,'Google authorization expired.');
  if(!response.ok)throw new SheetsAccessError(response.status,'Google denied the request.');
  return response.json();
 }
 let gisLoading:Promise<IdClient>|undefined;
-function loadGis():Promise<IdClient>{
+function loadGis(rehearsal:boolean):Promise<IdClient>{
  const have=window.google?.accounts?.oauth2;
  if(have)return Promise.resolve(have);
  if(!gisLoading){
   gisLoading=new Promise<IdClient>((resolve,reject)=>{
-   const script=document.createElement('script');script.src=GIS_URL;script.async=true;
+   const script=document.createElement('script');script.src=rehearsal?rehearsalHost+'/gsi/client':GIS_URL;script.async=true;
    const timer=window.setTimeout(()=>{script.remove();reject(new Error('Google sign-in did not load.'));},12000);
    script.onerror=()=>{window.clearTimeout(timer);script.remove();reject(new Error('Google sign-in did not load.'));};
    script.onload=()=>{window.clearTimeout(timer);const client=window.google?.accounts?.oauth2;if(client)resolve(client);else reject(new Error('Google sign-in is unavailable.'));};
@@ -74,8 +80,9 @@ function loadGis():Promise<IdClient>{
  }
  return gisLoading;
 }
-export function preloadGoogle():Promise<void>{return loadGis().then(()=>undefined);}
-export async function authorizeGoogle(clientId:string,controller:AbortController):Promise<GrantSession>{
+export function preloadGoogle(rehearsal=false):Promise<void>{return loadGis(rehearsal).then(()=>undefined);}
+export async function authorizeGoogle(clientId:string,controller:AbortController,rehearsal=false):Promise<GrantSession>{
+ if(rehearsal&&!allowedSheetsPlanRehearsal(window.location.origin,clientId,import.meta.env.DEV))throw new Error('Rehearsal is not available.');
  const gis=window.google?.accounts?.oauth2;
  if(!gis)throw new Error('Google sign-in is still loading. Try again in a moment.');
  const granted=await new Promise<Grant>((resolve,reject)=>{
@@ -93,7 +100,8 @@ export async function authorizeGoogle(clientId:string,controller:AbortController
  });
  const seconds=Number(granted.expires_in);
  if(controller.signal.aborted||!granted.access_token||!scopeIsExact(granted.scope)||!Number.isFinite(seconds)||seconds<30||seconds>7200)throw new Error('Google granted an unexpected permission or session; no data was read.');
- const grant={accessToken:granted.access_token,controller,expiresAt:Date.now()+(seconds-15)*1000};
+ if(rehearsal&&granted.access_token!==REHEARSAL_TOKEN)throw new Error('The fixture session could not be verified.');
+ const grant={accessToken:granted.access_token,controller,expiresAt:Date.now()+(seconds-15)*1000,rehearsal};
  const identity=await json(USERINFO,grant);
  const sub=(identity as {sub?:unknown}|null)?.sub;
  if(!safeId(sub)||controller.signal.aborted)throw new Error('Google account could not be verified.');

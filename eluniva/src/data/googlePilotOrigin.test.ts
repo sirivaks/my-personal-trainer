@@ -1,5 +1,5 @@
 import {describe,expect,it} from 'vitest';
-import {allowedGooglePilotOrigin} from './googlePilotOrigin';
+import {allowedGooglePilotOrigin,allowedSheetsPlanRehearsal} from './googlePilotOrigin';
 
 const client='111111111111-testsyntheticoauthclient.apps.googleusercontent.com';
 describe('ELU-27 Google OAuth origin gate',()=>{
@@ -18,4 +18,14 @@ describe('ELU-27 Google OAuth origin gate',()=>{
   }
   expect(allowedGooglePilotOrigin('https://example.chatgpt.site',synthetic,true)).toBe(false);
  });
+});
+
+it('restricts the planning rehearsal to a single simulated development origin',()=>{
+ const fixture='synthetic.apps.googleusercontent.com';
+ expect(allowedSheetsPlanRehearsal('http://127.0.0.1:5175',fixture,true)).toBe(true);
+ for(const [origin,id,dev] of [
+  ['http://127.0.0.1:5175',fixture,false],['http://127.0.0.1:5174',fixture,true],
+  ['http://localhost:5173',client,true],['http://127.0.0.1:5175',client,true],
+  ['https://example.chatgpt.site',fixture,true],
+ ] as const)expect(allowedSheetsPlanRehearsal(origin,id,dev)).toBe(false);
 });

@@ -1,5 +1,6 @@
 import {openGoogleRepository} from './googleRepository';
-import {allowedGooglePilotOrigin} from './googlePilotOrigin';
+import type {MealRotationPlan} from './localMealRotation';
+import {allowedGooglePilotOrigin,allowedSheetsPlanRehearsal} from './googlePilotOrigin';
 import {confirmImportedProgramme, localImportedProgrammeKey, readImportedProgramme, withImportedProgrammeDays, type ImportedProgrammeActivation} from './importedProgrammeLocal';
 import {projectProgrammeImport} from '../domain/programmeImport';
 import {createClient} from '@supabase/supabase-js';
@@ -7,11 +8,13 @@ import {demoDays,empty,DEMO_ACCOUNTS,type Account,type Day,type WorkoutLog,type 
 import type {RecordStore, SessionAccess} from '../domain/ports';
 import {datedProgramme,readProgrammeActivation,syntheticActivation,withProgrammeDays,type ProgrammeActivation} from '../domain/programmes';
 type Entity = WorkoutLog | MealLog | StepLog | CustomWorkout;
-export type RepositorySnapshot = Snapshot & {programme?: ProgrammeActivation; importedProgramme?: ImportedProgrammeActivation};
+export type RepositorySnapshot = Snapshot & {programme?: ProgrammeActivation; importedProgramme?: ImportedProgrammeActivation; nutritionPlan?: MealRotationPlan};
 export interface Repository extends RecordStore, SessionAccess {
  read(account:string):Promise<RepositorySnapshot>;
  activateProgramme?:(account:string)=>Promise<RepositorySnapshot>;
  activateImportedProgramme?:(account:string,source:string,startDate:string)=>Promise<RepositorySnapshot>;
+ saveNutritionPlan?:(account:string,previous:MealRotationPlan|null,next:MealRotationPlan)=>Promise<RepositorySnapshot>;
+ planRehearsal?:true;
  mode:'local'|'supabase'|'sheets';
  readOnly?:boolean;
  prepareSheets?:()=>Promise<void>;
@@ -157,7 +160,9 @@ export function openRepository():Repository {
  if(mode==='google-sheets'){
   const id=import.meta.env.VITE_GOOGLE_CLIENT_ID?.trim();
   if(!id||!allowedGooglePilotOrigin(window.location.origin,id,import.meta.env.DEV))throw new Error('Google synthetic QA is only enabled on its verified local origin.');
-  return openGoogleRepository(id,import.meta.env.VITE_ELUNIVA_SYNTHETIC_WRITES==='true');
+  const rehearsal=import.meta.env.VITE_ELUNIVA_PLAN_REHEARSAL==='true';
+  if(rehearsal&&(!allowedSheetsPlanRehearsal(window.location.origin,id,import.meta.env.DEV)||import.meta.env.VITE_ELUNIVA_SYNTHETIC_WRITES!=='true'))throw new Error('The planning fixture requires its dedicated simulation.');
+  return openGoogleRepository(id,import.meta.env.VITE_ELUNIVA_SYNTHETIC_WRITES==='true',rehearsal);
  }
  if(mode&&mode!=='supabase'&&mode!=='local')throw new Error('Unknown backend selection.');
  if(mode==='local')return makeLocal(window.localStorage);

@@ -45,12 +45,13 @@ export function ImportedProgrammeSteps({template}:{template:ImportedWorkoutTempl
     {step.technique&&<p>{step.technique}</p>}
   </li>)}</ol>
 }
-export function ProgrammeImportPreview({defaultStartDate,existingDates,active,activate,onOpenWeek}:{
+export function ProgrammeImportPreview({defaultStartDate,existingDates,active,activate,onOpenWeek,sheetsRehearsal=false}:{
   defaultStartDate:string
   existingDates:ReadonlySet<string>
   active?:ImportedProgrammeActivation
   activate?:(source:string,startDate:string)=>Promise<void>
   onOpenWeek?:(date:string)=>void
+  sheetsRehearsal?:boolean
 }) {
   const startId=useId()
   const [startDate,setStartDate]=useState(defaultStartDate)
@@ -86,7 +87,7 @@ export function ProgrammeImportPreview({defaultStartDate,existingDates,active,ac
   }
   return <details className="fit-programme-import">
     <summary>Try a fictional programme</summary>
-    <p>Fictional sample only. Activation saves a schedule for this demo account in this browser. Google Sheets is not connected and no personal files are accepted.</p>
+    <p>Fictional sample only. {sheetsRehearsal?'This local rehearsal saves to a simulated private workbook.':'Activation saves a schedule for this demo account in this browser. Google Sheets is not connected.'} No personal files are accepted.</p>
     {active&&<section aria-label="Active fictional programme"><h3>{active.programme.name} · v{active.programme.revision}</h3>
       <p role="status">Fictional programme active from <time dateTime={active.startDate}>{dateText(active.startDate)}</time>.</p>
       {onOpenWeek&&<button type="button" className="fit-link" onClick={()=>onOpenWeek(active.startDate)}>Open imported training week</button>}

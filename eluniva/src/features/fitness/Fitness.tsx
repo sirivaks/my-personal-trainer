@@ -37,6 +37,7 @@ type WorkoutProps={
   importedProgramme?:ImportedProgrammeActivation
   activateImportedProgramme?:(source:string,startDate:string)=>Promise<void>
   syntheticProgrammePreview?:boolean
+  sheetsPlanRehearsal?:boolean
   initialView?:'atelier'|'week'|'detail'
 }
 const visual={
@@ -97,7 +98,7 @@ function ImportedStage({steps}:{steps:readonly ImportedProgrammeStep[]}) {
     {step.technique&&<p>{step.technique}</p>}</li>)}</ol>
 }
 
-export function Fitness({date, today, days, logs, saveWorkout, removeWorkout, onDateChange,customWorkouts=[],saveCustomWorkouts,scheduledWorkouts=[],safetyBlocks=[],blockDate,scheduleCustom,readOnly=false,recoveryStorageKey,onTrainingChange,programme,activateProgramme,importedProgramme,activateImportedProgramme,syntheticProgrammePreview=false,initialView='atelier'}:WorkoutProps) {
+export function Fitness({date, today, days, logs, saveWorkout, removeWorkout, onDateChange,customWorkouts=[],saveCustomWorkouts,scheduledWorkouts=[],safetyBlocks=[],blockDate,scheduleCustom,readOnly=false,recoveryStorageKey,onTrainingChange,programme,activateProgramme,importedProgramme,activateImportedProgramme,syntheticProgrammePreview=false,sheetsPlanRehearsal=false,initialView='atelier'}:WorkoutProps) {
   const baseToday=useRef(today??date).current
   const [customActive,setCustomActive]=useState<CustomWorkout|null>(null)
   const [customName,setCustomName]=useState('')
@@ -359,7 +360,7 @@ export function Fitness({date, today, days, logs, saveWorkout, removeWorkout, on
         <p>Try two fictional training weeks starting {readable(syntheticActivation.startDate)}. Your current plans and records stay as they are.</p>
         {confirmProgramme?<div className="fit-actions"><Primary disabled={pending} onClick={()=>void confirmProgrammeActivation()}>Confirm activation</Primary><LinkButton disabled={pending} onClick={()=>setConfirmProgramme(false)}>Cancel</LinkButton></div>:<LinkButton disabled={pending} onClick={()=>setConfirmProgramme(true)}>Review Studio Foundations</LinkButton>}
       </section>}
-      {syntheticProgrammePreview&&<ProgrammeImportPreview defaultStartDate={addDays(baseToday,28)} existingDates={new Set([
+      {syntheticProgrammePreview&&<ProgrammeImportPreview defaultStartDate={sheetsPlanRehearsal?baseToday:addDays(baseToday,28)} sheetsRehearsal={sheetsPlanRehearsal} existingDates={new Set([
         ...days.map(day=>day.date),...logs.map(log=>log.date),...scheduledWorkouts.map(workout=>workout.date),...safetyBlocks,
       ])} active={importedProgramme} activate={activateImportedProgramme}
       onOpenWeek={startDate=>{select(startDate);browseWeek(startDate);move('week')}}/>}

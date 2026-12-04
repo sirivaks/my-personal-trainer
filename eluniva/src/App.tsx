@@ -1,7 +1,9 @@
 import {useCallback,useEffect,useRef,useState,type FormEvent} from 'react';
 import {DEMO_ACCOUNTS,DEMO_DATE,type Account,type Snapshot} from './domain/models';
+import type {MealRotationPlan} from './data/localMealRotation';
 import type {Repository, RepositorySnapshot} from './data/repository';
 import {countFinishedWorkouts} from './domain/analytics';
+import {describePilotDay} from './domain/homePilotPlan';
 import {formatNutrientSubtotal,summarizeNutrient} from './domain/nutrition';
 import {addDays} from './domain/models';
 import {parseProgrammeImport,projectProgrammeImport} from './domain/programmeImport';
@@ -152,11 +154,22 @@ function Journal({account,repo,signOut,sessionError}:{account:Account;repo:Repos
   finally{activeWrite.current--;}
  }
  async function activateImportedLocalProgramme(source:string,startDate:string){
-  if(repo.mode!=='local'||!repo.activateImportedProgramme||repo.readOnly||activeWrite.current||training.current)throw new Error('Programme activation is unavailable right now.');
+  if((repo.mode!=='local'&&!repo.planRehearsal)||!repo.activateImportedProgramme||repo.readOnly||activeWrite.current||training.current)throw new Error('Programme activation is unavailable right now.');
   if(blocked.current.size&&projectProgrammeImport(parseProgrammeImport(source),startDate).some(day=>blocked.current.has(day.date)))throw new Error('These dates conflict with a stopped session.');
   activeWrite.current++;
   try{const next=await repo.activateImportedProgramme(account.id,source,startDate);revision.current++;if(mounted.current){setSnapshot(next);if(next.importedProgramme)canDate(next.importedProgramme.startDate);}}
   finally{activeWrite.current--;}
+ }
+ async function saveNutritionPlan(previous:MealRotationPlan|null,next:MealRotationPlan){
+  if(!repo.planRehearsal||!repo.saveNutritionPlan||activeWrite.current)throw new Error('Could not save fixture plan.');
+  activeWrite.current++;
+  try{
+   const saved=await repo.saveNutritionPlan(account.id,previous,next);
+   if(!saved.nutritionPlan)throw new Error('The plan save could not be verified.');
+   revision.current++;
+   if(mounted.current)setSnapshot(saved);
+   return saved.nutritionPlan;
+  }finally{activeWrite.current--;}
  }
  const effectiveDays=snapshot?.days.map(d=>{const scheduled=snapshot.scheduled.find(w=>w.date===d.date);return scheduled?{...d,workout:scheduled.name}:d;})??[];
  const current=effectiveDays.find(d=>d.date===date);
@@ -181,17 +194,23 @@ function Journal({account,repo,signOut,sessionError}:{account:Account;repo:Repos
    {fault&&<div role="alert"><p>Could not open records. No changes were made.</p><button onClick={()=>resetLoad(x=>x+1)}>Retry</button></div>}
    {!snapshot&&!fault&&<p role="status">Opening your records…</p>}
    {sessionError&&<p role="alert">{sessionError}</p>}
-   {snapshot&&route==='Home'&&<Home name={account.name} date={date} current={current} snapshot={snapshot} go={go} blocked={safetyBlocks.includes(date)}/>}
-   {snapshot&&route==='Fitness'&&<Fitness syntheticProgrammePreview={repo.mode==='local'} importedProgramme={snapshot.importedProgramme} activateImportedProgramme={repo.mode==='local'&&repo.activateImportedProgramme&&!repo.readOnly?activateImportedLocalProgramme:undefined} recoveryStorageKey={repo.mode==='local'?'eluniva:synthetic:workout-draft:v1:'+account.id:undefined} onTrainingChange={trackTraining} programme={snapshot.programme} activateProgramme={repo.activateProgramme&&!repo.readOnly?activateLocalProgramme:undefined} readOnly={repo.readOnly} key={featureView} date={date} today={DEMO_DATE} days={effectiveDays} scheduledWorkouts={snapshot.scheduled} safetyBlocks={safetyBlocks} blockDate={blockDate} scheduleCustom={async (d,w)=>{if(d<=DEMO_DATE||!snapshot.days.some(day=>day.date===d)||snapshot.workouts.some(actual=>actual.date===d)||snapshot.scheduled.some(existing=>existing.date===d)||blocked.current.has(d))throw new Error('Date no longer eligible');await save('scheduled',{id:crypto.randomUUID(),templateId:w.id,date:d,name:w.name,exercises:[...w.exercises]});}} logs={snapshot.workouts} saveWorkout={log=>save('workouts',log)} removeWorkout={id=>remove('workouts',id)} onDateChange={canDate} initialView={featureView} customWorkouts={snapshot.custom} saveCustomWorkouts={async routines=>{for(const routine of routines)if(JSON.stringify(snapshot.custom.find(r=>r.id===routine.id))!==JSON.stringify(routine))await save('custom',routine);}}/>}
-   {snapshot&&route==='Nutrition'&&<Nutrition syntheticRotationAccountId={repo.mode==='local'?account.id:undefined} readOnly={repo.readOnly} date={date} meals={snapshot.meals} plannedMeal={current?.meal??null} saveMeal={log=>save('meals',log)} removeMeal={id=>remove('meals',id)}/>}
+   {snapshot&&route==='Home'&&<Home name={account.name} date={date} current={current} snapshot={snapshot} go={go} blocked={safetyBlocks.includes(date)} pilotDay={repo.planRehearsal?describePilotDay(date,account.id,snapshot.importedProgramme,snapshot.nutritionPlan):undefined}/>}
+   {snapshot&&route==='Fitness'&&<Fitness syntheticProgrammePreview={repo.mode==='local'||!!repo.planRehearsal} sheetsPlanRehearsal={repo.planRehearsal} importedProgramme={snapshot.importedProgramme} activateImportedProgramme={(repo.mode==='local'||repo.planRehearsal)&&repo.activateImportedProgramme&&!repo.readOnly?activateImportedLocalProgramme:undefined} recoveryStorageKey={repo.planRehearsal?'eluniva:fixture-sheet:workout-draft:v1:'+account.id:repo.mode==='local'?'eluniva:synthetic:workout-draft:v1:'+account.id:undefined} onTrainingChange={trackTraining} programme={snapshot.programme} activateProgramme={repo.activateProgramme&&!repo.readOnly?activateLocalProgramme:undefined} readOnly={repo.readOnly} key={featureView} date={date} today={DEMO_DATE} days={effectiveDays} scheduledWorkouts={snapshot.scheduled} safetyBlocks={safetyBlocks} blockDate={blockDate} scheduleCustom={async (d,w)=>{if(d<=DEMO_DATE||!snapshot.days.some(day=>day.date===d)||snapshot.workouts.some(actual=>actual.date===d)||snapshot.scheduled.some(existing=>existing.date===d)||blocked.current.has(d))throw new Error('Date no longer eligible');await save('scheduled',{id:crypto.randomUUID(),templateId:w.id,date:d,name:w.name,exercises:[...w.exercises]});}} logs={snapshot.workouts} saveWorkout={log=>save('workouts',log)} removeWorkout={id=>remove('workouts',id)} onDateChange={canDate} initialView={featureView} customWorkouts={snapshot.custom} saveCustomWorkouts={async routines=>{for(const routine of routines)if(JSON.stringify(snapshot.custom.find(r=>r.id===routine.id))!==JSON.stringify(routine))await save('custom',routine);}}/>}
+   {snapshot&&route==='Nutrition'&&<Nutrition syntheticRotationAccountId={repo.mode==='local'||repo.planRehearsal?account.id:undefined} rehearsalRotation={repo.planRehearsal?{plan:snapshot.nutritionPlan??null,save:saveNutritionPlan}:undefined} readOnly={repo.readOnly} date={date} meals={snapshot.meals} plannedMeal={current?.meal??null} saveMeal={log=>save('meals',log)} removeMeal={id=>remove('meals',id)}/>}
    {snapshot&&route==='Progress'&&<Progress snapshot={snapshot}/>}
    {route==='More'&&<section className="el-section"><h1>More</h1><p>Signed in as {account.name}.</p><h2>Data &amp; storage</h2><p className="el-settings-note">Demo only. Do not enter personal health information.</p>{repo.mode==='sheets'&&<p>Private Google Sheets is connected for fictional test records.</p>}<p>{repo.mode==='local'?'These fictional entries are stored only in this browser.':repo.mode==='sheets'?(repo.readOnly?'Read-only. Changes aren’t saved to this sheet.':'Deleted entries are hidden here but remain in the test sheet’s history.'):'Sample entries are stored in the local test database.'}</p>{snapshot&&!repo.readOnly&&<details className="el-steps-fold"><summary>Manual steps</summary><div className="el-log-panel"><StepsEntry key={date} date={date} steps={steps} saveSteps={log=>save('steps',log)}/></div></details>}{repo.exportRecords&&<div><button disabled={!snapshot} onClick={async()=>{try{setExportError(false);const data=await repo.exportRecords?.(account.id);const url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='eluniva-synthetic-export.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}catch{setExportError(true);}}}>Export synthetic records</button>{exportError&&<p role="alert">Export could not be verified.</p>}</div>}<button disabled={leaving} onClick={async()=>{if(activeWrite.current){return;}setLeaving(true);await signOut();if(mounted.current)setLeaving(false);}}>{repo.mode==='sheets'?'Disconnect Google Sheets':'Sign out'}</button></section>}
   </main>
   <BottomNavigation items={destinations} current={route} onSelect={go}/>
  </div>;
 }
-function Home({name,date,current,snapshot,go,blocked}:{name:string;blocked:boolean;date:string;current?:Snapshot['days'][number];snapshot:Snapshot;go:(r:Route,v?:'atelier'|'week'|'detail')=>void}){
+function Home({name,date,current,snapshot,go,blocked,pilotDay}:{name:string;blocked:boolean;date:string;current?:Snapshot['days'][number];snapshot:Snapshot;go:(r:Route,v?:'atelier'|'week'|'detail')=>void;pilotDay?:ReturnType<typeof describePilotDay>}){
  const meals=snapshot.meals.filter(r=>r.date===date), work=snapshot.workouts.find(r=>r.date===date);
+ const scheduled=pilotDay?pilotDay.workoutName:current?.workout;
+ const trainingLabel=pilotDay?pilotDay.trainingLabel:current?.workout??(current?'Rest and recovery':undefined);
+ const mealLabel=pilotDay?pilotDay.menuLabel:current?.meal;
+ const mealsSummary=pilotDay?.meals.map(({label,name,portion})=>label+': '+name+(portion?' ('+portion+')':'')).join(' · ')??'';
+ const targets=pilotDay?.targets;
+ const targetSummary=targets?[targets.calories!==undefined?targets.calories+' kcal':null,targets.protein!==undefined?targets.protein+' g protein':null].filter(Boolean).join(' · '):'';
  const steps=snapshot.steps.find(r=>r.date===date), energy=summarizeNutrient(meals,'calories'), protein=summarizeNutrient(meals,'protein');
  return <>
   <section className="el-home" aria-labelledby="home-title">
@@ -199,8 +218,8 @@ function Home({name,date,current,snapshot,go,blocked}:{name:string;blocked:boole
    <EditorialPhoto/>
    <section className="el-home-workout" aria-labelledby="home-workout-title">
     <div className="el-home-workout-copy">
-     <h2 id="home-workout-title">{blocked||work?.outcome==='stopped'?'Workout stopped':current?.workout??work?.name??(current?'Rest and recovery':'No workout planned')}</h2>
-     <button className="el-primary" onClick={()=>go('Fitness','detail')}>{blocked||work?.outcome==='stopped'?'View workout safety status':current?.workout?(date===DEMO_DATE?'View today’s workout':'View selected day’s workout'):'See fitness options'}</button>
+     <h2 id="home-workout-title">{blocked||work?.outcome==='stopped'?'Workout stopped':scheduled??work?.name??trainingLabel??'No workout planned'}</h2>
+     <button className="el-primary" onClick={()=>go('Fitness','detail')}>{blocked||work?.outcome==='stopped'?'View workout safety status':scheduled?(date===DEMO_DATE?'View today’s workout':'View selected day’s workout'):'See fitness options'}</button>
     </div>
    </section>
   </section>
@@ -210,8 +229,8 @@ function Home({name,date,current,snapshot,go,blocked}:{name:string;blocked:boole
    <div><dt>Protein</dt><dd><span className="el-metric-value">{protein.subtotal===null?'—':formatNutrientSubtotal(protein,'g')}</span><span className="el-metric-meta">{coverageNote(protein)}</span></dd></div>
   </dl></section>
   <section className="el-section"><h2>Your day</h2><ul className="el-agenda">
-   <li><span className="el-daypart">Morning</span><span>{current?.workout??(current?'Rest and recovery':'No workout planned')}{blocked||work?.outcome==='stopped'?' · stopped':work?.outcome==='completed'?' · recorded':''}</span></li>
-   <li><span className="el-daypart">Midday</span><a className="el-agenda-diary" href="#nutrition" aria-label={(current?.meal?current.meal+' · ':'')+'View Nutrition diary'} onClick={e=>{if(e.metaKey||e.ctrlKey||e.shiftKey||e.altKey)return;e.preventDefault();go('Nutrition');requestAnimationFrame(()=>document.getElementById('journal')?.focus({preventScroll:true}));}}><span>{current?.meal??'View Nutrition diary'}</span><JournalIcon name="ChevronRight"/></a></li>
+   <li><span className="el-daypart">Morning</span><span>{trainingLabel??'No workout planned'}{blocked||work?.outcome==='stopped'?' · stopped':work?.outcome==='completed'?' · recorded':''}</span></li>
+   <li><span className="el-daypart">Midday</span><a className="el-agenda-diary" href="#nutrition" aria-label={(mealLabel?mealLabel+' · ':'')+'View Nutrition diary'} aria-describedby={([mealsSummary?'home-plan-meals':null,targetSummary?'home-plan-targets':null].filter(Boolean).join(' '))||undefined} onClick={e=>{if(e.metaKey||e.ctrlKey||e.shiftKey||e.altKey)return;e.preventDefault();go('Nutrition');requestAnimationFrame(()=>document.getElementById('journal')?.focus({preventScroll:true}));}}><span>{mealLabel??'View Nutrition diary'}{mealsSummary&&<small id="home-plan-meals" className="el-pilot-menu-summary">{mealsSummary}</small>}{targetSummary&&<small id="home-plan-targets" className="el-pilot-menu-summary">Plan targets: {targetSummary}</small>}</span><JournalIcon name="ChevronRight"/></a></li>
    <li><span className="el-daypart">Evening</span><span>Review the day at your own pace.</span></li>
   </ul></section>
  </>;

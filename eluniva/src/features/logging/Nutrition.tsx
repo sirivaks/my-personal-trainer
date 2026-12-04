@@ -5,7 +5,7 @@ import { formatNutrientSubtotal, NUTRIENT_LIMITS, parseNutrientSource, summarize
 import type { NutrientDetail, NutrientDetails, NutrientKey } from '../../domain/nutrition';
 import type { NutrientField, NutritionInput, SuppliedNutrients } from './validation';
 import type { MealLog, MealSlot } from '../../domain/models';
-import { MealRotationPreview } from './MealRotationPreview';
+import { MealRotationPreview, type RehearsalRotation } from './MealRotationPreview';
 import './logging.css';
 import './meal-editor.css';
 
@@ -16,6 +16,7 @@ export interface MealOption {
 export interface NutritionProps {
   readOnly?: boolean;
   syntheticRotationAccountId?: string;
+  rehearsalRotation?: RehearsalRotation;
   date: string;
   options?: readonly MealOption[];
   plannedMeal: string | null;
@@ -72,7 +73,7 @@ function makeDraft(date: string, mealSlot?: MealSlot, name = '', mode: Draft['mo
 }
 
 export function Nutrition({
-  date, options, plannedMeal, onSelectMeal, meals, saveMeal, removeMeal, readOnly = false, syntheticRotationAccountId,
+  date, options, plannedMeal, onSelectMeal, meals, saveMeal, removeMeal, readOnly = false, syntheticRotationAccountId, rehearsalRotation,
 }: NutritionProps) {
   const id = useId();
   const editor = useRef<HTMLInputElement>(null);
@@ -371,7 +372,7 @@ export function Nutrition({
       </summary>
       <p>Meal plans don’t count in your diary unless you log them.</p>
       {syntheticRotationAccountId && !readOnly
-        ? <MealRotationPreview key={syntheticRotationAccountId} date={date} owner={syntheticRotationAccountId}
+        ? <MealRotationPreview key={syntheticRotationAccountId} date={date} owner={syntheticRotationAccountId} rehearsal={rehearsalRotation}
           fallback={mealChoices} actionsDisabled={pending || !!form} onDraft={(slot, recipe, element) => {
             rememberOrigin(element);
             setEntrySlot(null);

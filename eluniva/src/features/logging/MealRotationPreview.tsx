@@ -35,8 +35,10 @@ const getLocalPlan = (owner: string): RotationRead | null => {
 const mealLabel: Record<MealSlot, string> = { breakfast: 'Breakfast', lunch: 'Lunch', dinner: 'Dinner', snack: 'Snacks' };
 const dayLabel = new Intl.DateTimeFormat('en-GB', { dateStyle: 'long', timeZone: 'UTC' });
 
-export function MealRotationPreview({ date, owner, fallback, onDraft, actionsDisabled = false }: {
-  date: string; owner: string; fallback?: ReactNode; actionsDisabled?: boolean;
+export type RehearsalRotation = { plan: MealRotationPlan|null; save: (previous:MealRotationPlan|null,next:MealRotationPlan)=>Promise<MealRotationPlan> };
+
+export function MealRotationPreview({ date, owner, fallback, onDraft, actionsDisabled = false, rehearsal }: {
+  date: string; owner: string; fallback?: ReactNode; actionsDisabled?: boolean; rehearsal?: RehearsalRotation;
   onDraft: (slot: MealSlot, recipe: Recipe, origin: HTMLButtonElement) => void;
 }) {
   const pickerId = useId();
@@ -47,7 +49,8 @@ export function MealRotationPreview({ date, owner, fallback, onDraft, actionsDis
   if (swap && swap.date !== date) setSwap(null);
   const activeSlot = swap?.date === date ? swap.slot : null;
   useLayoutEffect(() => { if (activeSlot) picker.current?.focus(); }, [activeSlot]);
-  const [saved, setSaved] = useState(() => getLocalPlan(owner));
+  const [local, setLocal] = useState(() => rehearsal ? null : getLocalPlan(owner));
+  const saved = rehearsal ? {raw:null,plan:rehearsal.plan} : local;
   const [week, setWeek] = useState(saved?.plan?.rotation.week ?? example.week);
   const [recipeId, setRecipeId] = useState('');
   const [recipeDraft, setRecipeDraft] = useState<Recipe>(blankRecipe);
@@ -70,8 +73,8 @@ export function MealRotationPreview({ date, owner, fallback, onDraft, actionsDis
     setStatus('');
     setError('');
     try {
-      const next = await writeLocalMealRotation(window.localStorage, navigator.locks, owner, saved, propose());
-      setSaved(next);
+      if (rehearsal) await rehearsal.save(saved.plan,propose());
+      else setLocal(await writeLocalMealRotation(window.localStorage,navigator.locks,owner,saved,propose()));
       setStatus('Meal plan saved.');
       after?.();
     } catch (cause) {
@@ -84,7 +87,7 @@ export function MealRotationPreview({ date, owner, fallback, onDraft, actionsDis
     }
   }
 
-  const load = () => void persist(() => ({ rotation: example, swaps: [] }), () => {
+  const load = () => void persist(() => ({ rotation: example, swaps: [], ...(rehearsal?{targets:{calories:1975,protein:91,carbs:215,fat:60,fibre:31,source:'Fictional QA plan'}}:{}) }), () => {
     setWeek(example.week);
     requestAnimationFrame(() => dayHeading.current?.focus());
   });
@@ -111,7 +114,7 @@ export function MealRotationPreview({ date, owner, fallback, onDraft, actionsDis
       <p>No menu has been set for {dayLabel.format(new Date(date + 'T12:00Z'))}.</p>
       <details key="setup" className="meal-plan-settings">
         <summary>Set up planned meals</summary>
-        <p>Use fictional entries only. This plan stays in this browser.</p>
+        <p>Use fictional entries only. {rehearsal?'This setup uses a simulated private workbook.':'This plan stays in this browser.'}</p>
         <button disabled={pending || actionsDisabled} type="button" className="secondary" onClick={load}>Load fictional rotation</button>
         {fallback}
       </details>
@@ -120,6 +123,13 @@ export function MealRotationPreview({ date, owner, fallback, onDraft, actionsDis
         <p className="small"><time dateTime={date}>{dayLabel.format(new Date(date + 'T12:00Z'))}</time></p>
         <h3 ref={dayHeading} tabIndex={-1}>{plan.weekday}: {plan.menu?.name ?? 'Flexible day'}</h3>
         {plan.day.kind === 'flexible' && <p>Choose a recipe for any slot you’d like to plan.</p>}
+        {configured.targets && <details>
+          <summary>Planned nutrition targets</summary>
+          <dl>{([['calories','Energy','kcal'],['protein','Protein','g'],['carbs','Carbs','g'],['fat','Fat','g'],['fibre','Fibre','g']] as const)
+            .map(([key,label,unit]) => configured.targets?.[key] === undefined ? null :
+              <div key={key}><dt>{label}</dt><dd>{configured.targets[key]} {unit}</dd></div>)}</dl>
+          <p className="small">Source: {configured.targets.source}</p>
+        </details>}
         {MEAL_SLOTS.map(slot => {
           const recipe = plan.meals[slot];
           const changed = swaps.some(value => value.date === date && value.slot === slot);
@@ -128,6 +138,7 @@ export function MealRotationPreview({ date, owner, fallback, onDraft, actionsDis
             <h4>{mealLabel[slot]}</h4>
             <p>{recipe?.name ?? 'Nothing planned'}</p>
             {recipe?.portion && <p className="small">Portion: {recipe.portion}</p>}
+            {rehearsal&&recipe&&<details><summary>Recipe directions</summary><p>{recipe.method}</p></details>}
             {changed && <p className="small">Changed for this date</p>}
             <div className="row">
               {canChoose && <button type="button" className="secondary" disabled={pending || actionsDisabled}
@@ -143,7 +154,7 @@ export function MealRotationPreview({ date, owner, fallback, onDraft, actionsDis
                 aria-label={'Reset ' + mealLabel[slot].toLowerCase() + ' change'}
                 onClick={event => {
                   slotButton.current = event.currentTarget.parentElement?.querySelector('button[aria-expanded]') ?? null;
-                  void persist(() => ({ rotation, swaps: swapPlannedMeal(rotation, swaps, date, slot, null) }), closeSwap);
+                  void persist(() => ({ ...configured, rotation, swaps: swapPlannedMeal(rotation, swaps, date, slot, null) }), closeSwap);
                 }}>Reset</button>}
               {recipe && <button className="secondary" type="button" disabled={pending || actionsDisabled}
                 aria-label={'Draft ' + mealLabel[slot].toLowerCase() + ' log'}
@@ -151,7 +162,7 @@ export function MealRotationPreview({ date, owner, fallback, onDraft, actionsDis
             </div>
             {activeSlot === slot && <form id={pickerId} key={date + ':' + slot} onSubmit={event => {
               event.preventDefault();
-              if (recipeId) void persist(() => ({ rotation, swaps: swapPlannedMeal(rotation, swaps, date, slot, recipeId) }), closeSwap);
+              if (recipeId) void persist(() => ({ ...configured, rotation, swaps: swapPlannedMeal(rotation, swaps, date, slot, recipeId) }), closeSwap);
             }}>
               <fieldset disabled={pending || actionsDisabled}>
                 <label>{mealLabel[slot]} recipe for {dayLabel.format(new Date(date + 'T12:00Z'))}
@@ -176,7 +187,7 @@ export function MealRotationPreview({ date, owner, fallback, onDraft, actionsDis
           <summary>Choose a menu for each weekday</summary>
           <form onSubmit={event => {
             event.preventDefault();
-            void persist(() => ({ rotation: createMealRotation({ ...rotation, week }), swaps }));
+            void persist(() => ({ ...configured, rotation: createMealRotation({ ...rotation, week }), swaps }));
           }}>
             <fieldset disabled={pending || actionsDisabled}>
               {ROTATION_WEEKDAYS.map(day => {
@@ -231,7 +242,7 @@ export function MealRotationPreview({ date, owner, fallback, onDraft, actionsDis
             void persist(() => {
               const entry = { id: menuId || crypto.randomUUID(), name: menuName, meals: menuMeals };
               const menus = menuId ? rotation.menus.map(menu => menu.id === menuId ? entry : menu) : [...rotation.menus, entry];
-              return { rotation: createMealRotation({ ...rotation, menus }), swaps };
+              return { ...configured, rotation: createMealRotation({ ...rotation, menus }), swaps };
             }, () => editMenu(''));
           }}>
             <fieldset disabled={pending || actionsDisabled}>

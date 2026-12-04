@@ -1,21 +1,47 @@
-import type {Repository} from './repository';
-import {authorizeGoogle,bindNewTestSheet,createTestSheet,findTestSheet,preloadGoogle,TEST_WORKBOOK_TITLE,WRITE_WORKBOOK_TITLE,verifyCreatedSheet,SheetsAccessError,safeId,type GrantSession,type BindingState} from './googleAuth';
+import type {Repository,RepositorySnapshot} from './repository';
+import {allowedSheetsPlanRehearsal} from './googlePilotOrigin';
+import {withImportedProgrammeDays,type ImportedProgrammeActivation} from './importedProgrammeLocal';
+import {parseProgrammeImport} from '../domain/programmeImport';
+import {isPlanScope, REHEARSAL_TOKEN, PLAN_ID, type PlanKind, type PlanRows} from './sheetsPlanRehearsal';
+import {sameSheetsRow,SHEETS_HEADER,type SheetsSnapshot} from './sheetsCodec';
+import {authorizeGoogle,bindNewTestSheet,createTestSheet,findTestSheet,preloadGoogle,REHEARSAL_WORKBOOK_TITLE,TEST_WORKBOOK_TITLE,WRITE_WORKBOOK_TITLE,verifyCreatedSheet,SheetsAccessError,safeId,type GrantSession,type BindingState} from './googleAuth';
 import {makeGoogleSheetsStore,sheetsFixtureRows,type SheetsContext} from './googleSheets';
 import type {Account} from '../domain/models';
-export function openGoogleRepository(clientId:string,requestWrites=false):Repository{
+export function openGoogleRepository(clientId:string,requestWrites=false,requestPlanRehearsal=false):Repository{
  // Production is not enabled by this flag. A supporting secure browser also has to
  // serialize mutations from overlapping tabs before any Google write can occur.
  const locks=globalThis.isSecureContext ? navigator.locks : undefined;
  const writeEnabled=requestWrites&&!!locks;
- const title=writeEnabled?WRITE_WORKBOOK_TITLE:TEST_WORKBOOK_TITLE;
- const prefix=writeEnabled?'eluniva:owned-synthetic-write-workbook:v1:':'eluniva:owned-synthetic-workbook:v1:';
+ const planRehearsal=requestPlanRehearsal&&writeEnabled&&allowedSheetsPlanRehearsal(window.location.origin,clientId,import.meta.env.DEV);
+ const title=planRehearsal?REHEARSAL_WORKBOOK_TITLE:writeEnabled?WRITE_WORKBOOK_TITLE:TEST_WORKBOOK_TITLE;
+ const prefix=planRehearsal?'eluniva:fixture-sheet:v1:':writeEnabled?'eluniva:owned-synthetic-write-workbook:v1:':'eluniva:owned-synthetic-workbook:v1:';
  const creationMarker=(id:string)=>prefix+'create-pending:'+id;
  const pinnedBinding=(id:string)=>prefix+'binding:'+id;
  const listeners=new Set<(a:Account|null)=>void>();
  let pending:AbortController|undefined, session:GrantSession|undefined, context:SheetsContext|null=null;
  let admittedBinding:BindingState|undefined;
  let timer:number|undefined, creationState:'ready'|'working'|'uncertain'='ready';
- const store=makeGoogleSheetsStore({getContext:()=>context,writeEnabled});
+ const store=makeGoogleSheetsStore({getContext:()=>context,writeEnabled,
+  ...(planRehearsal?{planRehearsalFetch:globalThis.fetch.bind(globalThis)}:{})});
+ function toSnapshot({rehearsalPlans,...base}:SheetsSnapshot):RepositorySnapshot{
+  if(!planRehearsal||!rehearsalPlans)return base;
+  const loaded=rehearsalPlans.importedProgramme;
+  const importedProgramme:ImportedProgrammeActivation|undefined=loaded?{
+    schemaVersion:1,environment:'synthetic-sheets-rehearsal',accountId:loaded.owner,...loaded.plan
+  }:undefined;
+  return {...base,days:withImportedProgrammeDays(base.days,importedProgramme),
+    importedProgramme,nutritionPlan:rehearsalPlans.nutritionPlan?.plan};
+ }
+ async function savePlan<K extends PlanKind>(account:string,kind:K,plan:PlanRows[K]['plan'],check?:((prior:SheetsSnapshot)=>boolean)):Promise<RepositorySnapshot>{
+  const selected=context;
+  if(!planRehearsal||!selected||selected.subject!==account||!isPlanScope(selected))throw new Error('The fixture workbook could not be verified.');
+  return lockedWrite(account,async()=>{
+   if(check&&!check(await store.read(account)))throw new Error('The plan changed in another browser. Reconnect before retrying.');
+   const envelope={id:PLAN_ID[kind],version:1,environment:'synthetic-sheets-rehearsal',owner:account,workbook:selected.sheetId,plan} as PlanRows[K];
+   await store.saveRehearsalPlan(account,kind,envelope);
+   return toSnapshot(await store.read(account));
+  });
+ }
  const emit=(a:Account|null)=>listeners.forEach(fn=>fn(a));
  function disconnect(){
   pending?.abort();pending=undefined;session=undefined;context=null;admittedBinding=undefined;
@@ -26,12 +52,13 @@ export function openGoogleRepository(clientId:string,requestWrites=false):Reposi
  };
  async function discover(grant:GrantSession){
   const found=await findTestSheet(grant,title);
+  if(planRehearsal&&found&&!isPlanScope({subject:grant.account.id,sheetId:found}))throw new Error('The fixture workbook could not be verified.');
   const known=remembered(grant.account.id);
   if(known&&known!==found)throw new Error('The existing private test workbook could not be verified. Reconnect after checking the synthetic test file in Google Drive.');
   return found;
  }
  async function activate(grant:GrantSession,id:string):Promise<Account>{
-  const binding=await verifyCreatedSheet(grant,id,title,localStorage.getItem(pinnedBinding(grant.account.id))===id);
+  const binding=await verifyCreatedSheet(grant,id,title,planRehearsal||localStorage.getItem(pinnedBinding(grant.account.id))===id);
   if(grant.controller.signal.aborted||pending!==grant.controller)throw new Error('Google session changed.');
   const selected={accessToken:grant.accessToken,subject:grant.account.id,sheetId:id,expiresAt:grant.expiresAt,signal:grant.controller.signal};
   context=selected;
@@ -72,14 +99,15 @@ export function openGoogleRepository(clientId:string,requestWrites=false):Reposi
  }
  return {
   mode:'sheets', readOnly:!writeEnabled,
-  prepareSheets:()=>preloadGoogle(),
+  prepareSheets:()=>preloadGoogle(planRehearsal),
   account:async()=>context&&session?session.account:null,
   authorizeSheets:async()=>{
    disconnect();creationState='ready';
    const controller=new AbortController();pending=controller;
    try{
-    const grant=await authorizeGoogle(clientId,controller);
+    const grant=await authorizeGoogle(clientId,controller,planRehearsal);
     if(pending!==controller||controller.signal.aborted)throw new Error('Google session changed.');
+    if(planRehearsal&&(grant.accessToken!==REHEARSAL_TOKEN||!isPlanScope({subject:grant.account.id,sheetId:'fixture-pending'})))throw new Error('The fixture account could not be verified.');
     session=grant;timer=window.setTimeout(()=>{if(session===grant)disconnect();},Math.max(0,grant.expiresAt-Date.now()));
     const previous=await discover(grant);
     if(!previous)return null;
@@ -100,7 +128,8 @@ export function openGoogleRepository(clientId:string,requestWrites=false):Reposi
      // If Google commits but a response is lost, rediscovery must find the one
      // owner-only candidate or fail closed. Never resend create automatically.
      localStorage.setItem(marker,'pending');
-     const id=await createTestSheet(grant,sheetsFixtureRows(grant.account.id),title);
+     const id=await createTestSheet(grant,planRehearsal?[[...SHEETS_HEADER]]:sheetsFixtureRows(grant.account.id),title);
+     if(planRehearsal&&!isPlanScope({subject:grant.account.id,sheetId:id}))throw new Error('The fixture workbook could not be verified.');
      await bindNewTestSheet(grant,id,title);
      localStorage.setItem(pinnedBinding(grant.account.id),id);
      if(await discover(grant)!==id)throw new Error('The private workbook identity changed; do not create another file.');
@@ -114,8 +143,15 @@ export function openGoogleRepository(clientId:string,requestWrites=false):Reposi
   signIn:async()=>{throw new Error('Use Google authorization');},
   signOut:async()=>{disconnect();},
   onSessionChange(listener){listeners.add(listener);return ()=>listeners.delete(listener);},
-  read:account=>access(account,()=>store.read(account)),
-  activateProgramme:writeEnabled ? account=>lockedWrite(account,()=>store.activateProgramme(account)) : undefined,
+  read:account=>access(account,async()=>toSnapshot(await store.read(account))),
+  ...(planRehearsal?{
+   planRehearsal:true as const,
+   activateImportedProgramme:(account:string,source:string,startDate:string)=>
+      savePlan(account,'importedProgramme',{programme:parseProgrammeImport(source),startDate}),
+   saveNutritionPlan:(account:string,previous:RepositorySnapshot['nutritionPlan']|null,plan:NonNullable<RepositorySnapshot['nutritionPlan']>)=>
+      savePlan(account,'nutritionPlan',plan,next=>sameSheetsRow(next.rehearsalPlans?.nutritionPlan?.plan??null,previous??null)),
+  }:{}),
+  activateProgramme:writeEnabled&&!planRehearsal ? account=>lockedWrite(account,()=>store.activateProgramme(account)) : undefined,
   exportRecords:account=>access(account,()=>store.exportSnapshot(account)),
   save:async(account,kind,row)=>lockedWrite(account,()=>store.save(account,kind,row)),
   remove:async(account,kind,id)=>lockedWrite(account,()=>store.remove(account,kind,id))

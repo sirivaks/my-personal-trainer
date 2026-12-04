@@ -80,3 +80,6 @@ nav button{border-radius:0}
 .el-agenda li:has(.el-agenda-diary){padding-block:0;align-items:center}
 .el-agenda-diary{display:flex;align-items:center;justify-content:space-between;gap:.4rem;min-block-size:44px;padding-block:.4rem;text-decoration:none;color:var(--el-clay);overflow-wrap:anywhere}
 .el-agenda-diary svg{flex:none;inline-size:1rem;block-size:1rem}
+
+/* Connected-plan summaries are compact and separate from recorded daily totals. */
+.el-pilot-menu-summary{display:block;margin-top:4px;color:var(--el-muted);font-size:var(--el-label-size);line-height:1.4}
