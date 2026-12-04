@@ -1,0 +1,85 @@
+.fa-shell{--fa-clay:#85452E;--fa-cream:#FFFCF7;--fa-dim:#655952;--fa-ring:#d9cfc3;display:grid;gap:var(--el-stack,40px);padding-top:24px}
+.fa-toolbar,.fa-rule,.fa-week-head{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.fa-toolbar{border-bottom:1px solid var(--fa-ring);padding-bottom:8px;color:var(--fa-dim);font-size:.74rem;text-transform:uppercase;letter-spacing:.12em}
+.fa-rule{border-top:1px solid var(--fa-ring);padding-block:14px}
+.fa-rule h2,.fa-rule h3,.fa-rule p{margin:0}
+.fa-rule h3{font-family:var(--el-editorial,Georgia,serif);font-size:1.5rem;line-height:var(--el-heading-leading)}
+.fa-rule p{color:var(--fa-dim)}
+.fa-links{display:flex;gap:12px;flex-wrap:wrap}
+.fa-shell .el-link{color:var(--fa-clay)!important}
+.fa-shell .el-primary{background:var(--fa-clay);border-color:var(--fa-clay)}
+.fa-feature{display:grid;grid-template-columns:minmax(0,1.22fr) minmax(105px,.78fr);gap:clamp(10px,4vw,38px);align-items:center}
+.fa-feature :is(h1,h2){line-height:.97;margin:.18em 0 .28em;font-size:var(--el-display-size,2.75rem);overflow-wrap:break-word}
+.fa-feature p{color:var(--fa-dim);margin:.45em 0 1em}
+.fa-feature .fa-status,.fa-kicker{text-transform:uppercase;font-size:.72rem;letter-spacing:.11em;color:var(--fa-clay);font-weight:700}
+.fa-photo{position:relative;aspect-ratio:.76;margin:0;overflow:hidden;border-radius:52% 52% 2px 2px / 30% 30% 2px 2px;background:var(--sand)}
+.fa-photo.fa-week-photo{border-radius:3px;aspect-ratio:1.22}
+.fa-photo img{width:100%;height:100%;object-fit:cover;object-position:center 46%;display:block}
+.fa-photo img[hidden]{display:none}
+.fa-week-head h1{margin:.12em 0;line-height:1}
+.fa-week-head p{margin:0;color:var(--fa-dim)}
+.fa-week-actions{display:flex;align-items:end;flex-wrap:wrap;gap:8px;margin-top:12px}
+.fa-week-actions button{min-width:44px;padding-inline:10px}
+.fa-weekdays{display:grid;grid-template-columns:repeat(7,minmax(44px,1fr));gap:4px;overflow:auto;padding:2px 4px 5px;margin-inline:-4px}
+.fa-weekdays button{min-height:65px;background:none;color:inherit;border-color:transparent;padding:3px 0;border-radius:4px;font-size:.74rem}
+.fa-day-marker{display:block;font-size:.74rem;line-height:1.1;min-height:1em}
+.fa-legend{display:flex;flex-wrap:wrap;gap:5px 12px;margin:8px 0 0;font-size:.74rem;color:var(--fa-dim)}
+.fa-weekdays button b{font-size:1.13rem;display:block;line-height:1.1}
+.fa-weekdays button[aria-pressed=true]{background:var(--fa-clay);color:white}
+.fa-weekdays button[aria-current=date]:not([aria-pressed=true]){border-color:var(--fa-ring);text-decoration:underline}
+.fa-agenda{list-style:none;padding:0;margin:14px 0 0}
+.fa-agenda li{border-top:1px solid var(--fa-ring);display:grid;grid-template-columns:minmax(5rem,.95fr) minmax(0,1.8fr) auto;gap:8px;align-items:center;margin:0;padding:7px 0}
+.fa-agenda li span{color:var(--fa-dim);font-size:.83rem}
+.fa-agenda .el-link{font-size:.83rem}
+.fa-detail-nav{padding-top:20px}
+@media(max-width:355px){.fa-feature{grid-template-columns:1fr}
+.fa-photo{aspect-ratio:1.35;max-width:310px;width:100%;margin-inline:auto}
+.fa-feature :is(h1,h2){max-width:none}}
+.utility{flex-wrap:wrap}
+.utility>*{max-width:100%;overflow-wrap:anywhere}
+nav .row button{min-width:0;overflow-wrap:anywhere;line-height:1.15}
+.fa-shell,.fa-shell>*{min-width:0}
+.fa-week-photo{border-radius:2px;aspect-ratio:.9}
+.fa-feature>div{min-width:0}
+.fa-legend{flex-wrap:wrap}
+.fa-rule>div{min-width:0;overflow-wrap:anywhere}
+.fa-weekdays{scrollbar-width:thin}
+.fa-week-actions input{max-width:100%}
+.fa-agenda li{grid-template-columns:minmax(0,1fr) minmax(0,1.65fr) auto}
+.fa-agenda li>*{min-width:0;overflow-wrap:anywhere}
+@media(max-width:355px){.fa-week-photo{aspect-ratio:1.4}
+.fa-agenda li{grid-template-columns:minmax(0,1fr) minmax(0,1.4fr)}
+.fa-agenda li button{grid-column:2;justify-self:start}}
+
+/* DES-007: keep the photo subordinate to the title, not a standalone hero. */
+.workout-header {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, min(33%, 8rem));
+  align-items: center;
+  gap: clamp(.6rem, 3vw, 1.4rem);
+  color: var(--el-espresso);
+}
+.workout-header > * { min-inline-size: 0; }
+.workout-header h1 {
+  font-size: clamp(2.25rem, 9vw, 2.5rem);
+  line-height: 1.02;
+  margin: .15em 0 .25em;
+}
+.workout-header-media {
+  inline-size: 100%;
+  aspect-ratio: 1;
+  margin: 0;
+  overflow: hidden;
+  background: var(--sand);
+  border-radius: 4px;
+}
+.workout-header-media img { display: block; inline-size: 100%; block-size: 100%; object-fit: cover; }
+.workout-header-media img[hidden] { display: none; }
+.workout-meta { font-size: .875rem; color: var(--el-muted); }
+.workout-intro { margin-block: var(--el-room); }
+.workout-intro p { margin: 0; }
+.workout-intro .workout-muscles { font-size: .875rem; }
+@media (max-width: 355px) {
+  .workout-header { grid-template-columns: minmax(0, 1fr); }
+  .workout-header-media { display: none; }
+}

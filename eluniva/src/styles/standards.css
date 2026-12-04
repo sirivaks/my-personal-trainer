@@ -1,0 +1,30 @@
+/* DES-003: normal-only typography, even for semantic emphasis and native controls. */
+:where(*, *::before, *::after) {
+  font-style: normal !important;
+  font-synthesis: none !important;
+}
+:root {
+  --el-sand: #eadccb;
+  --el-oat: #e0cdb8;
+  --el-olive: #40523a;
+  --el-terra: #85452e;
+  --el-room: 2rem;
+  --el-stack: 2.5rem;
+  --el-touch: 44px;
+}
+body { min-inline-size: 0; }
+button, select, input, textarea { font-family: var(--el-interface); }
+h1, h2, h3, .wordmark { font-family: var(--el-editorial); }
+h3 { font-weight: 500; line-height: var(--el-heading-leading); letter-spacing: var(--el-heading-tracking); }
+strong, b { font-weight: 600; }
+em { font-weight: 600; }
+:focus-visible { outline: 3px solid var(--el-focus); outline-offset: 3px; }
+.app-shell, .app-nav, .app-main { min-inline-size: 0; overflow-wrap: anywhere; }
+.app-nav button, .app-nav a, .el-quick, .el-link { min-block-size: var(--el-touch); }
+@media (prefers-reduced-motion: reduce) {
+  :where(*, *::before, *::after) {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

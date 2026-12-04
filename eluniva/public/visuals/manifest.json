@@ -1,0 +1,483 @@
+{
+  "schemaVersion": 1,
+  "basePath": "visuals/",
+  "defaultAssetId": "fitness-recovery",
+  "defaultColor": "#F5EEE5",
+  "categories": {
+    "strength": "fitness-strength",
+    "cardio": "fitness-cardio",
+    "mobility": "fitness-mobility",
+    "recovery": "fitness-recovery",
+    "equipment": "fitness-equipment",
+    "atelier-portrait": "fitness-atelier-portrait"
+  },
+  "assets": {
+    "fitness-strength": {
+      "id": "fitness-strength",
+      "category": "strength",
+      "version": 1,
+      "orientation": "landscape",
+      "aspectRatio": "3:2",
+      "focus": {
+        "x": 0.5,
+        "y": 0.5,
+        "cssObjectPosition": "50% 50%"
+      },
+      "usage": "Decorative editorial imagery only. Do not use to teach or assess exercise technique.",
+      "decorative": true,
+      "alt": "",
+      "descriptiveAlt": "Two charcoal dumbbells on pale stone beside linen.",
+      "fallbackAssetId": "fitness-recovery",
+      "fallbackColor": "#F5EEE5",
+      "provenance": {
+        "source": "Original OpenAI image generation for Eluniva",
+        "referenceAssets": [],
+        "license": "No external stock asset; output use subject to applicable OpenAI terms. No claim of exclusivity or trademark clearance."
+      },
+      "variants": {
+        "480": {
+          "path": "images/fitness-strength-v1-480.webp",
+          "width": 480,
+          "height": 320,
+          "bytes": 15486
+        },
+        "960": {
+          "path": "images/fitness-strength-v1-960.webp",
+          "width": 960,
+          "height": 640,
+          "bytes": 67370
+        }
+      }
+    },
+    "fitness-cardio": {
+      "id": "fitness-cardio",
+      "category": "cardio",
+      "version": 1,
+      "orientation": "landscape",
+      "aspectRatio": "3:2",
+      "focus": {
+        "x": 0.5,
+        "y": 0.5,
+        "cssObjectPosition": "50% 50%"
+      },
+      "usage": "Decorative editorial imagery only. Do not use to teach or assess exercise technique.",
+      "decorative": true,
+      "alt": "",
+      "descriptiveAlt": "A pair of cream running shoes on warm stone.",
+      "fallbackAssetId": "fitness-recovery",
+      "fallbackColor": "#F5EEE5",
+      "provenance": {
+        "source": "Original OpenAI image generation for Eluniva",
+        "referenceAssets": [],
+        "license": "No external stock asset; output use subject to applicable OpenAI terms. No claim of exclusivity or trademark clearance."
+      },
+      "variants": {
+        "480": {
+          "path": "images/fitness-cardio-v1-480.webp",
+          "width": 480,
+          "height": 320,
+          "bytes": 19466
+        },
+        "960": {
+          "path": "images/fitness-cardio-v1-960.webp",
+          "width": 960,
+          "height": 640,
+          "bytes": 73908
+        }
+      }
+    },
+    "fitness-mobility": {
+      "id": "fitness-mobility",
+      "category": "mobility",
+      "version": 1,
+      "orientation": "landscape",
+      "aspectRatio": "3:2",
+      "focus": {
+        "x": 0.5,
+        "y": 0.5,
+        "cssObjectPosition": "50% 50%"
+      },
+      "usage": "Decorative editorial imagery only. Do not use to teach or assess exercise technique.",
+      "decorative": true,
+      "alt": "",
+      "descriptiveAlt": "A rolled sage mat and a fabric stretch strap.",
+      "fallbackAssetId": "fitness-recovery",
+      "fallbackColor": "#F5EEE5",
+      "provenance": {
+        "source": "Original OpenAI image generation for Eluniva",
+        "referenceAssets": [],
+        "license": "No external stock asset; output use subject to applicable OpenAI terms. No claim of exclusivity or trademark clearance."
+      },
+      "variants": {
+        "480": {
+          "path": "images/fitness-mobility-v1-480.webp",
+          "width": 480,
+          "height": 320,
+          "bytes": 9774
+        },
+        "960": {
+          "path": "images/fitness-mobility-v1-960.webp",
+          "width": 960,
+          "height": 640,
+          "bytes": 44636
+        }
+      }
+    },
+    "fitness-recovery": {
+      "id": "fitness-recovery",
+      "category": "recovery",
+      "version": 1,
+      "orientation": "landscape",
+      "aspectRatio": "3:2",
+      "focus": {
+        "x": 0.5,
+        "y": 0.5,
+        "cssObjectPosition": "50% 50%"
+      },
+      "usage": "Decorative editorial imagery only. Do not use to teach or assess exercise technique.",
+      "decorative": true,
+      "alt": "",
+      "descriptiveAlt": "A cream towel and ceramic tumbler on pale stone.",
+      "fallbackAssetId": null,
+      "fallbackColor": "#F5EEE5",
+      "provenance": {
+        "source": "Original OpenAI image generation for Eluniva",
+        "referenceAssets": [],
+        "license": "No external stock asset; output use subject to applicable OpenAI terms. No claim of exclusivity or trademark clearance."
+      },
+      "variants": {
+        "480": {
+          "path": "images/fitness-recovery-v1-480.webp",
+          "width": 480,
+          "height": 320,
+          "bytes": 15872
+        },
+        "960": {
+          "path": "images/fitness-recovery-v1-960.webp",
+          "width": 960,
+          "height": 640,
+          "bytes": 51280
+        }
+      }
+    },
+    "fitness-equipment": {
+      "id": "fitness-equipment",
+      "category": "equipment",
+      "version": 1,
+      "orientation": "landscape",
+      "aspectRatio": "3:2",
+      "focus": {
+        "x": 0.5,
+        "y": 0.5,
+        "cssObjectPosition": "50% 50%"
+      },
+      "usage": "Decorative editorial imagery only. Do not use to teach or assess exercise technique.",
+      "decorative": true,
+      "alt": "",
+      "descriptiveAlt": "A charcoal kettlebell, olive band, and cork block.",
+      "fallbackAssetId": "fitness-recovery",
+      "fallbackColor": "#F5EEE5",
+      "provenance": {
+        "source": "Original OpenAI image generation for Eluniva",
+        "referenceAssets": [],
+        "license": "No external stock asset; output use subject to applicable OpenAI terms. No claim of exclusivity or trademark clearance."
+      },
+      "variants": {
+        "480": {
+          "path": "images/fitness-equipment-v1-480.webp",
+          "width": 480,
+          "height": 320,
+          "bytes": 13472
+        },
+        "960": {
+          "path": "images/fitness-equipment-v1-960.webp",
+          "width": 960,
+          "height": 640,
+          "bytes": 57618
+        }
+      }
+    },
+    "fitness-atelier-portrait": {
+      "id": "fitness-atelier-portrait",
+      "category": "atelier-portrait",
+      "version": 1,
+      "orientation": "portrait",
+      "aspectRatio": "2:3",
+      "focus": {
+        "x": 0.5,
+        "y": 0.45,
+        "cssObjectPosition": "50% 45%"
+      },
+      "usage": "Decorative editorial imagery only. Do not use to teach or assess exercise technique.",
+      "decorative": true,
+      "alt": "",
+      "descriptiveAlt": "An athlete in olive and charcoal stands at rest beside dumbbells in a sandstone studio.",
+      "fallbackAssetId": "fitness-recovery",
+      "fallbackColor": "#F5EEE5",
+      "provenance": {
+        "source": "Original OpenAI image generation for Eluniva",
+        "referenceAssets": [],
+        "license": "No external stock asset; output use subject to applicable OpenAI terms. No claim of exclusivity or trademark clearance."
+      },
+      "variants": {
+        "480": {
+          "path": "images/fitness-atelier-portrait-v1-480.webp",
+          "width": 480,
+          "height": 720,
+          "bytes": 24518
+        },
+        "960": {
+          "path": "images/fitness-atelier-portrait-v1-960.webp",
+          "width": 960,
+          "height": 1440,
+          "bytes": 65000
+        }
+      }
+    },
+    "home-editorial": {
+      "id": "home-editorial",
+      "version": 1,
+      "orientation": "landscape",
+      "focus": {
+        "x": 0.5,
+        "y": 0.46,
+        "cssObjectPosition": "50% 46%"
+      },
+      "usage": "Decorative editorial photo only.",
+      "decorative": true,
+      "alt": "",
+      "fallbackColor": "#F5EEE5",
+      "provenance": {
+        "source": "Original synthetic Home editorial image carried forward from ELU-11",
+        "referenceAssets": [],
+        "license": "Output use subject to applicable OpenAI terms."
+      },
+      "variants": {
+        "480": {
+          "path": "images/home-editorial-v1-480.webp",
+          "width": 480,
+          "height": 360,
+          "bytes": 13122
+        },
+        "960": {
+          "path": "images/home-editorial-v1-960.webp",
+          "width": 960,
+          "height": 720,
+          "bytes": 53956
+        }
+      }
+    },
+    "food-planned": {
+      "id": "food-planned",
+      "category": "nutrition-planned",
+      "version": 1,
+      "orientation": "square",
+      "aspectRatio": "1:1",
+      "focus": {
+        "x": 0.5,
+        "y": 0.5,
+        "cssObjectPosition": "50% 50%"
+      },
+      "usage": "Decorative planned meal inspiration only; not consumption or nutrition evidence.",
+      "decorative": true,
+      "alt": "",
+      "descriptiveAlt": "Dal and rice in warm earthenware on pale stone.",
+      "fallbackColor": "#F5EEE5",
+      "provenance": {
+        "source": "Original OpenAI image generation for Eluniva",
+        "referenceAssets": [],
+        "license": "No external stock asset; output use subject to applicable OpenAI terms."
+      },
+      "variants": {
+        "320": {
+          "path": "images/food-planned.webp",
+          "width": 320,
+          "height": 320,
+          "bytes": 21566
+        }
+      }
+    },
+    "food-my-menu": {
+      "id": "food-my-menu",
+      "category": "nutrition-editorial-menu",
+      "version": 1,
+      "orientation": "landscape",
+      "aspectRatio": "16:9",
+      "focus": {
+        "x": 0.5,
+        "y": 0.49,
+        "cssObjectPosition": "50% 49%"
+      },
+      "usage": "Decorative daily-menu inspiration only; not consumption or nutrition evidence.",
+      "decorative": true,
+      "alt": "",
+      "descriptiveAlt": "Dal and rice in warm earthenware beside pale linen in window light.",
+      "fallbackColor": "#F5EEE5",
+      "provenance": {
+        "source": "OpenAI image generation; wide adaptation of Eluniva’s existing contextual still life.",
+        "referenceAssets": [
+          "food-planned"
+        ],
+        "license": "No external stock asset; output use subject to applicable OpenAI terms."
+      },
+      "variants": {
+        "480": {
+          "path": "images/food-my-menu-480.webp",
+          "width": 480,
+          "height": 270,
+          "bytes": 21336
+        },
+        "960": {
+          "path": "images/food-my-menu-960.webp",
+          "width": 960,
+          "height": 540,
+          "bytes": 84972
+        }
+      }
+    },
+    "recipe-fruit-oats": {
+      "id": "recipe-fruit-oats",
+      "category": "nutrition-fictional-recipe",
+      "version": 1,
+      "orientation": "landscape",
+      "aspectRatio": "16:9",
+      "focus": {
+        "x": 0.5,
+        "y": 0.5,
+        "cssObjectPosition": "50% 50%"
+      },
+      "usage": "Only in matching bundled fictional recipe details; decorative, not evidence of a portion, nutrients, or consumption.",
+      "decorative": true,
+      "alt": "",
+      "descriptiveAlt": "Fruit and oats in ivory ceramic.",
+      "fallbackColor": "#F5EEE5",
+      "provenance": {
+        "source": "Original OpenAI editorial food image generation for Eluniva.",
+        "referenceAssets": [],
+        "license": "No external stock asset; output use subject to applicable OpenAI terms."
+      },
+      "variants": {
+        "480": {
+          "path": "images/recipe-fruit-oats-480.webp",
+          "width": 480,
+          "height": 270,
+          "bytes": 18366
+        },
+        "960": {
+          "path": "images/recipe-fruit-oats-960.webp",
+          "width": 960,
+          "height": 540,
+          "bytes": 75724
+        }
+      }
+    },
+    "recipe-carrot-soup": {
+      "id": "recipe-carrot-soup",
+      "category": "nutrition-fictional-recipe",
+      "version": 1,
+      "orientation": "landscape",
+      "aspectRatio": "16:9",
+      "focus": {
+        "x": 0.5,
+        "y": 0.5,
+        "cssObjectPosition": "50% 50%"
+      },
+      "usage": "Only in matching bundled fictional recipe details; decorative, not evidence of a portion, nutrients, or consumption.",
+      "decorative": true,
+      "alt": "",
+      "descriptiveAlt": "Carrot soup in an ivory ceramic bowl.",
+      "fallbackColor": "#F5EEE5",
+      "provenance": {
+        "source": "Original OpenAI editorial food image generation for Eluniva.",
+        "referenceAssets": [],
+        "license": "No external stock asset; output use subject to applicable OpenAI terms."
+      },
+      "variants": {
+        "480": {
+          "path": "images/recipe-carrot-soup-480.webp",
+          "width": 480,
+          "height": 270,
+          "bytes": 15204
+        },
+        "960": {
+          "path": "images/recipe-carrot-soup-960.webp",
+          "width": 960,
+          "height": 540,
+          "bytes": 61932
+        }
+      }
+    },
+    "recipe-herbed-chickpeas": {
+      "id": "recipe-herbed-chickpeas",
+      "category": "nutrition-fictional-recipe",
+      "version": 1,
+      "orientation": "landscape",
+      "aspectRatio": "16:9",
+      "focus": {
+        "x": 0.5,
+        "y": 0.5,
+        "cssObjectPosition": "50% 50%"
+      },
+      "usage": "Only in matching bundled fictional recipe details; decorative, not evidence of a portion, nutrients, or consumption.",
+      "decorative": true,
+      "alt": "",
+      "descriptiveAlt": "Herbed chickpeas in a stoneware bowl.",
+      "fallbackColor": "#F5EEE5",
+      "provenance": {
+        "source": "Original OpenAI editorial food image generation for Eluniva.",
+        "referenceAssets": [],
+        "license": "No external stock asset; output use subject to applicable OpenAI terms."
+      },
+      "variants": {
+        "480": {
+          "path": "images/recipe-herbed-chickpeas-480.webp",
+          "width": 480,
+          "height": 270,
+          "bytes": 28902
+        },
+        "960": {
+          "path": "images/recipe-herbed-chickpeas-960.webp",
+          "width": 960,
+          "height": 540,
+          "bytes": 95974
+        }
+      }
+    },
+    "recipe-bean-wrap": {
+      "id": "recipe-bean-wrap",
+      "category": "nutrition-fictional-recipe",
+      "version": 1,
+      "orientation": "landscape",
+      "aspectRatio": "16:9",
+      "focus": {
+        "x": 0.5,
+        "y": 0.5,
+        "cssObjectPosition": "50% 50%"
+      },
+      "usage": "Only in matching bundled fictional recipe details; decorative, not evidence of a portion, nutrients, or consumption.",
+      "decorative": true,
+      "alt": "",
+      "descriptiveAlt": "A bean and cucumber wrap sliced on a ceramic plate.",
+      "fallbackColor": "#F5EEE5",
+      "provenance": {
+        "source": "Original OpenAI editorial food image generation for Eluniva.",
+        "referenceAssets": [],
+        "license": "No external stock asset; output use subject to applicable OpenAI terms."
+      },
+      "variants": {
+        "480": {
+          "path": "images/recipe-bean-wrap-480.webp",
+          "width": 480,
+          "height": 270,
+          "bytes": 24826
+        },
+        "960": {
+          "path": "images/recipe-bean-wrap-960.webp",
+          "width": 960,
+          "height": 540,
+          "bytes": 90978
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,173 @@
+/* The diary stays primary. This button opens the separate editorial menu. */
+.nutrition-logging .diary-menu-entry {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 64px;
+  margin: 0 0 24px;
+  padding: 12px;
+  border: 1px solid #e3d8ca;
+  border-radius: 8px;
+  color: var(--el-espresso);
+  background: var(--diary-quiet);
+  text-align: start;
+}
+.nutrition-logging .diary-menu-entry-copy { display: grid; min-width: 0; gap: 2px; }
+.nutrition-logging .diary-menu-entry-copy strong { font: 500 1.14rem/1.25 var(--el-editorial); }
+.nutrition-logging .diary-menu-entry-copy > span { font-size: .875rem; color: var(--el-muted); }
+.nutrition-logging .diary-menu-entry > svg { color: var(--el-clay); }
+
+.nutrition-menu-screen { padding-block-start: max(12px, env(safe-area-inset-top, 0px)); }
+.nutrition-menu-screen .my-menu-header {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr);
+  align-items: center;
+  gap: 10px 12px;
+  margin: 0 0 14px;
+  padding: 0;
+  max-width: none;
+}
+.nutrition-menu-screen .my-menu-header h1 {
+  min-width: 0;
+  margin: 0;
+  font: 500 clamp(1.78rem, 6.5vw, 2rem)/1.16 var(--el-editorial);
+  letter-spacing: -.035em;
+}
+.nutrition-menu-screen .my-menu-back {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border-color: transparent;
+}
+.nutrition-menu-screen .my-menu-date {
+  grid-column: 2;
+  justify-self: start;
+  position: relative;
+  max-width: 100%;
+  border-radius: 4px;
+}
+.nutrition-menu-screen .my-menu-date:focus-within { outline: 2px solid var(--el-focus); outline-offset: 3px; }
+.nutrition-menu-screen .my-menu-date > span {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  font-size: .875rem;
+  color: var(--el-muted);
+}
+.nutrition-menu-screen .my-menu-date svg { flex: 0 0 auto; }
+.nutrition-menu-screen .my-menu-date time { min-inline-size: 0; white-space: normal; overflow-wrap: anywhere; }
+.nutrition-menu-screen .my-menu-date input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  min-inline-size: 0;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.nutrition-menu-screen .my-menu-date input::-webkit-calendar-picker-indicator {
+  position: absolute;
+  inset: 0;
+  width: auto;
+  height: auto;
+  cursor: pointer;
+}
+.nutrition-menu-screen .my-menu-photo {
+  overflow: hidden;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  margin: 0 0 18px;
+  border-radius: 5px;
+  background: #e7d9c6;
+}
+.nutrition-menu-screen .my-menu-photo img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: 50% 52%; }
+
+.nutrition-menu-screen .meal-plan-day { min-width: 0; margin: 0; }
+.nutrition-menu-screen .my-menu-context {
+  margin: 0 0 2px;
+  font: 500 .83rem/1.35 var(--el-interface);
+  color: var(--el-muted);
+}
+.nutrition-menu-screen .my-menu-row { padding: 0; border: 0; border-block-end: 1px solid var(--el-hairline); }
+.nutrition-menu-screen .my-menu-row-summary {
+  display: grid;
+  grid-template-columns: minmax(0,1fr) 20px;
+  align-items: center;
+  gap: 12px;
+  padding: 13px 0;
+  min-height: 68px;
+  list-style: none;
+  width: 100%;
+  overflow-wrap: anywhere;
+}
+.nutrition-menu-screen .my-menu-row-summary::-webkit-details-marker { display: none; }
+.nutrition-menu-screen .my-menu-row-summary > svg { color: var(--el-clay); }
+.nutrition-menu-screen details[open] > .my-menu-row-summary > svg { transform: rotate(90deg); }
+.nutrition-menu-screen .my-menu-row-copy { display: grid; gap: 4px; min-width: 0; }
+.nutrition-menu-screen .my-menu-slot {
+  color: var(--el-clay);
+  font: 700 .71rem/1.3 var(--el-interface);
+  text-transform: uppercase;
+  letter-spacing: .12em;
+}
+.nutrition-menu-screen .my-menu-recipe {
+  color: var(--el-espresso);
+  font: 500 1.26rem/1.2 var(--el-editorial);
+  letter-spacing: -.015em;
+}
+.nutrition-menu-screen .my-menu-unplanned { color: var(--el-muted); }
+.nutrition-menu-screen .my-menu-meta { color: var(--el-muted); font-size: .8125rem; }
+.nutrition-menu-screen .my-menu-meta:empty { display: none; }
+.nutrition-menu-screen .my-menu-row-detail { padding: 4px 0 14px; min-width: 0; }
+.nutrition-menu-screen .my-menu-method {
+  margin: 0 0 8px;
+  font-size: .9375rem;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.nutrition-menu-screen .meal-plan-nutrients {
+  margin: 8px 0;
+  font-size: .875rem;
+}
+.nutrition-menu-screen .meal-plan-nutrients > div {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+  padding: 4px 0;
+  border-block-end: 1px solid var(--el-hairline);
+}
+.nutrition-menu-screen .meal-plan-nutrients dd { margin: 0; font-variant-numeric: tabular-nums; }
+.nutrition-menu-screen .meal-plan-source { margin: 4px 0 10px; color: var(--el-muted); font-size: .8125rem; overflow-wrap: anywhere; }
+.nutrition-menu-screen .meal-plan-targets { margin: 10px 0 0; }
+.nutrition-menu-screen .meal-plan-targets summary { min-height: 44px; align-content: center; color: var(--el-clay); }
+.nutrition-menu-screen .meal-plan-actions { margin: 8px 0; gap: 8px; }
+.nutrition-menu-screen .meal-plan-slot form { border-block-start: 1px solid var(--el-hairline); }
+.nutrition-menu-screen .my-menu-manage {
+  margin: 12px 0 0;
+  padding-inline: 0;
+  border-color: transparent;
+  color: var(--el-clay);
+  font-size: .875rem;
+}
+.nutrition-menu-screen .my-menu-empty { margin: 14px 0 0; }
+.nutrition-menu-screen .meal-plan-settings > details, .nutrition-menu-screen .meal-plan-settings > p { margin: 10px 0; }
+.nutrition-menu-screen .meal-plan-settings summary { min-height: 44px; align-content: center; }
+.nutrition-menu-screen .meal-plan-feedback:not(:empty) { color: var(--el-muted); margin: 0 0 8px; font-size: .875rem; }
+
+.nutrition-menu-screen .my-menu-recipe-photo { margin: 0 0 12px; }
+.nutrition-menu-screen .my-menu-recipe-photo img {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+  border-radius: 8px;
+}

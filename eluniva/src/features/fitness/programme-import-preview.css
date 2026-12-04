@@ -1,0 +1,27 @@
+.fit-programme-import {
+  border-bottom: 1px solid var(--fit-hair);
+  min-width: 0;
+  padding-block: 2px 10px;
+  overflow-wrap: anywhere;
+}
+.fit-programme-import > summary { color: var(--fit-clay); }
+.fit-programme-import label { display: block; font-weight: 600; margin-top: 12px; }
+.fit-programme-import input[type="date"] { min-width: 0; }
+.fit-programme-import h3 { margin: 16px 0 3px; }
+.fit-programme-import .fit-programme-week {
+  border-top: 1px solid var(--fit-hair);
+  margin-top: 7px;
+}
+.fit-programme-import ol {
+  margin-block: 0 9px;
+  padding-inline-start: 1.3rem;
+}
+.fit-programme-import li { padding-block: 2px; }
+
+.fit-programme-file {
+  display: grid;
+  gap: 8px;
+  margin-block: 16px;
+}
+.fit-programme-file input { min-width: 0; max-width: 100%; }
+.fit-programme-file button { justify-self: start; }

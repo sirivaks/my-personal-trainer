@@ -1,0 +1,39 @@
+name: Eluniva checks (no deploy)
+on:
+  pull_request:
+    paths:
+      - 'eluniva/**'
+      - '.github/workflows/eluniva-ci.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: eluniva-checks-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  application:
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: eluniva
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: 'eluniva/package-lock.json'
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+      - run: npx playwright install --with-deps chromium
+      - run: npm run e2e
+      - run: node e2e/sheets-store.mjs
+      - run: npx playwright test --config e2e/sheets-playwright.config.ts
+      - run: npx playwright test --config e2e/sheets-plan-pilot.config.ts
+      - run: npx playwright test --config e2e/live-synthetic-plan.config.ts
+      - run: npx playwright test --config e2e/mac-plan-link.config.ts
+      - run: npx playwright test --config e2e/personal-plan.config.ts
+      - run: ELUNIVA_AUTOMATED_LEVEL=preview npx playwright test --config e2e/personal-plan.config.ts

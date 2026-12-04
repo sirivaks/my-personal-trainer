@@ -1,0 +1,107 @@
+.fit-shell {
+  --fit-ink:#302b27; --fit-clay:#85452e; --fit-hair:#d8cbbd; --fit-muted:#655952;
+  display:grid; min-width:0; gap:clamp(24px,8vw,40px); color:var(--fit-ink);
+  font-style:normal; font-synthesis:none; padding-bottom:12px;
+}
+.fit-shell *, .fit-shell h1, .fit-shell h2 {font-style:normal;font-synthesis:none}
+.fit-shell h1,.fit-shell h2 {font-family:var(--el-editorial);font-weight:500;margin:.16em 0;overflow-wrap:break-word}
+.fit-shell h1 {font-size:clamp(2.25rem,8.4vw,3rem)}
+.fit-shell h2 {font-size:clamp(1.64rem,5.4vw,2.3rem)}
+.fit-shell p {margin:.36em 0;max-width:48ch;line-height:1.45}
+.fit-shell button,.fit-shell input,.fit-shell select,.fit-shell summary {min-height:44px;font:inherit}
+.fit-shell button {cursor:pointer;min-width:44px;text-wrap:balance}
+.fit-shell button[disabled] {opacity:.65;cursor:default}
+.fit-shell :focus-visible {outline:3px solid #85452e;outline-offset:3px}
+.fit-shell input,.fit-shell select {display:block;border:1px solid var(--el-control-line);border-radius:var(--el-control-radius);background-color:var(--el-control-fill);color:var(--fit-ink);padding:6px 10px;max-width:100%;margin-top:3px}
+.fit-mast,.fit-actions {display:flex;align-items:center;justify-content:space-between;gap:8px 14px;flex-wrap:wrap}
+.fit-mast {padding-bottom:10px;border-bottom:1px solid var(--fit-hair);color:var(--fit-muted);font-size:.75rem;letter-spacing:.08em;text-transform:uppercase}
+.fit-actions {justify-content:flex-start;margin-top:10px}
+.fit-shell .fit-link,.fit-shell .fit-primary,.fit-shell .fit-small {border-radius:4px;box-shadow:none}
+.fit-shell .fit-link {color:var(--fit-clay);background:transparent;text-decoration:none;padding:5px 10px;font-weight:650;border:1px solid var(--fit-hair)}
+.fit-shell .fit-primary {background:var(--fit-clay);color:#fff;border:1px solid var(--fit-clay);padding:6px 11px;font-weight:650}
+.fit-shell .fit-small {background:transparent;color:var(--fit-ink);border:1px solid var(--fit-hair);font-size:1.25rem}
+.fit-feature,.fit-compact {display:grid;grid-template-columns:minmax(0,1.2fr) minmax(105px,.8fr);align-items:center;gap:clamp(12px,4vw,32px)}
+.fit-compact {grid-template-columns:minmax(0,2fr) minmax(65px,1fr)}
+.fit-compact h1 {font-size:clamp(2.25rem,8vw,2.5rem)}
+.fit-kicker {font-size:.72rem;text-transform:uppercase;letter-spacing:.09em;font-weight:700;color:var(--fit-clay)}
+.fit-photo{margin:0;aspect-ratio:1.25;background:linear-gradient(140deg,#ded0bf,#f4e9dd 62%,#bfa895);overflow:hidden;border-radius:3px}
+.fit-photo img {width:100%;height:100%;display:block;object-fit:cover}
+.fit-portrait {aspect-ratio:.73;border-radius:48% 48% 2px 2px / 32% 32% 2px 2px;}
+.fit-profile img,.fit-portrait img {object-position:50% 44%}
+.fit-detail-photo {aspect-ratio:1;max-width:126px;width:100%}
+.fit-list,.fit-objective {border-top:1px solid var(--fit-hair);padding-top:12px}
+.fit-list>div {display:flex;justify-content:space-between;align-items:center;gap:12px;border-bottom:1px solid var(--fit-hair);padding-block:9px}
+.fit-list>div h2 {font-size:clamp(1.3rem,5vw,1.75rem)}
+.fit-list summary {cursor:pointer;display:list-item;padding-block:10px;font-weight:650}
+.fit-list summary span {display:block;font-size:.825rem;color:var(--fit-muted)}
+.fit-list li::marker {color:var(--fit-clay)}
+.fit-weekdates {display:grid;grid-template-columns:repeat(7,minmax(44px,1fr));gap:4px;overflow:auto;padding:4px 3px 7px;margin:10px -3px 0}
+.fit-weekdates button {background:transparent;color:var(--fit-ink);border:1px solid transparent;padding:3px 1px;text-align:center;font-size:.72rem;line-height:1.17}
+.fit-weekdates button[aria-current="date"] {border-color:var(--fit-hair);font-weight:700}
+.fit-weekdates button[aria-pressed="true"] {background:var(--fit-clay);color:white;border-color:var(--fit-clay)}
+.fit-weekdates b,.fit-weekdates span {display:block}
+.fit-weekdates b {font-size:1.05rem}
+.fit-legend,.fit-date {color:var(--fit-muted);font-size:.8rem}
+.fit-note,.fit-stop,.fit-message,.fit-error {border-left:3px solid var(--fit-clay);padding:10px 14px;background:#f3e8dc}
+.fit-error,.fit-stop {border-color:#823229;background:#fff0ed}
+.fit-bottom-action {padding-block:8px;border-top:1px solid var(--fit-hair)}
+@media(max-width:355px) {
+  .fit-feature {grid-template-columns:1fr}
+  .fit-feature .fit-photo {aspect-ratio:1.45;max-width:230px}
+  .fit-compact {grid-template-columns:minmax(0,1fr)}
+  .fit-compact .fit-detail-photo {display:none}
+}
+.fit-training-actions {position:sticky;bottom:64px;background:#fffcf7;padding:8px 0 10px;z-index:1}
+.fit-record-exercise {min-inline-size:0;margin:14px 0;padding:10px 12px 12px;border:1px solid var(--fit-hair)}
+.fit-record-exercise legend {padding-inline:5px;font-weight:650}
+
+.fit-shell .fit-back {display:inline-grid;place-items:center}
+.fit-exercise-list {list-style:none;padding:0;margin:.5rem 0}
+.fit-list .fit-exercise-row {display:grid;grid-template-columns:max-content minmax(0,1fr) 20px;column-gap:.65rem;align-items:start;min-height:44px;list-style:none}
+.fit-exercise-row::marker {content:""}
+.fit-exercise-row::-webkit-details-marker {display:none}
+.fit-list .fit-exercise-number {font:inherit;line-height:inherit;color:var(--fit-clay);font-variant-numeric:tabular-nums}
+.fit-list .fit-exercise-name {font:inherit;line-height:inherit;color:inherit;overflow-wrap:anywhere}
+.fit-exercise-name small {display:block;color:var(--fit-muted);font-size:.825rem}
+.fit-exercise-chevron {margin-top:.12em}
+.fit-exercise-list details[open] .fit-exercise-chevron {transform:rotate(180deg)}
+.fit-training-actions {bottom:var(--el-nav-height,64px)}
+.fit-week h1{font-size:clamp(1.75rem,6.8vw,2.4rem)}
+.fit-week-controls{display:flex;align-items:center;flex-wrap:wrap;gap:4px 6px;margin-top:10px}
+.fit-week-controls .fit-small{min-height:44px;min-width:44px;padding:0 4px}
+.fit-week .fit-week-controls .fit-week-context{flex:1 0 9rem;min-width:0;text-align:center;margin:0;padding-inline:3px;font-weight:650;overflow-wrap:anywhere}
+.fit-list .fit-week-open{font-size:.875em}
+.fit-list .fit-week-open{font-size:.875em}
+.fit-list .fit-week-open{padding:4px 9px;background:transparent;color:var(--fit-clay);border:1px solid var(--fit-hair);border-radius:4px}
+@media(max-width:380px){.fit-weekdates{gap:0}.fit-week-controls{gap:4px}.fit-week .fit-week-controls .fit-week-context{flex-basis:7rem}}
+.fit-weekdates button:focus-visible{outline-offset:-2px}
+@media(max-width:360px){.fit-weekdates{margin-inline:-14px;padding-inline:0}}
+
+.fit-atelier-mast {display:grid;grid-template-columns:minmax(0,1fr) auto}
+.fit-atelier-mast .fit-month-trigger {justify-self:end}
+.fit-atelier-mast .fit-month-panel {grid-column:1 / -1;letter-spacing:normal;text-transform:none}
+.fit-landing-plan,.fit-saved-workouts {padding-top:12px;border-top:1px solid var(--fit-hair)}
+.fit-saved-workouts header {padding:0;margin:0;max-width:none;display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px 14px;align-items:center}
+.fit-saved-workouts >div {flex-wrap:wrap}
+.fit-saved-workouts h3,.fit-list[aria-label="Other records for this day"] h3 {margin:0;overflow-wrap:anywhere}
+.fit-plan-option {padding-block:14px;border-bottom:1px solid var(--fit-hair)}
+.fit-shell .fit-link:not([disabled]):hover {background:#f3e8dc}
+
+.fit-landing-plan[aria-label="Training programme"] {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;align-items:start}
+.fit-landing-plan .fit-actions {grid-column:1 / -1}
+.fit-shell .fit-plan-edit {display:grid;place-items:center;border-color:transparent;color:var(--fit-clay)}
+.fit-shell .fit-plan-edit:hover {background:#f3e8dc}
+
+.fit-shell :is(.fit-list, .fit-landing-plan, .fit-note, .fit-training-actions) .fit-actions,
+.fit-shell .fit-actions.fit-training-actions { gap: 12px 16px; }
+.fit-shell :is(.fit-list, .fit-note) button { min-inline-size: 44px; }
+
+/* When enlarged type makes the text column narrow, give headings the full page. */
+.fit-shell {container-type:inline-size}
+@container (width < 12rem) {
+  .fit-feature,.fit-compact.workout-header {grid-template-columns:minmax(0,1fr)}
+  .fit-shell h1,.fit-compact.workout-header h1 {font-size:min(1.75rem,17cqi)}
+  .fit-shell h2 {font-size:min(1.5rem,15cqi)}
+  .fit-feature .fit-photo,.fit-compact .fit-detail-photo {max-width:180px}
+  .fit-feature .fit-photo {aspect-ratio:1.3}
+}
