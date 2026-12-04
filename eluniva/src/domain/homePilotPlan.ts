@@ -13,7 +13,7 @@ const slotLabels: Record<MealSlot, string> = { breakfast:'Breakfast', lunch:'Lun
 
 /** The rehearsal shows only data already verified for the connected account; no sample-plan fallback. */
 export function describePilotDay(date: string, accountId: string, imported?: BoundProgramme, nutrition?: MealRotationPlan) {
-  const training = imported?.environment === 'synthetic-sheets-rehearsal' && imported.accountId === accountId
+  const training = (imported?.environment === 'synthetic-sheets-rehearsal' || imported?.environment === 'live-synthetic-plans') && imported.accountId === accountId
     ? projectProgrammeImport(imported.programme, imported.startDate).find(row => row.date === date)
     : undefined;
   const planned = nutrition ? resolveMealRotationDay(nutrition.rotation, date, nutrition.swaps) : undefined;

@@ -13,3 +13,7 @@ export function allowedGooglePilotOrigin(origin:string, clientId:string, develop
 export function allowedSheetsPlanRehearsal(origin:string, clientId:string, development:boolean):boolean {
  return development&&clientId===SIMULATED_OAUTH_CLIENT&&origin==='http://127.0.0.1:5175';
 }
+
+export function allowedLiveSyntheticPlanOrigin(origin:string,clientId:string,development:boolean):boolean {
+ return development&&origin===MAC_QA_ORIGIN&&allowedGooglePilotOrigin(origin,clientId,development);
+}

@@ -5,6 +5,8 @@ import { formatNutrientSubtotal, NUTRIENT_LIMITS, summarizeNutrient, validNutrie
 import type { NutrientDetail, NutrientDetails, NutrientKey } from '../../domain/nutrition';
 import type { NutrientField, NutritionInput, SuppliedNutrients } from './validation';
 import type { MealLog, MealSlot } from '../../domain/models';
+import type { MealRotationPlan } from '../../domain/mealRotation';
+import { LiveSyntheticNutritionPlan } from './LiveSyntheticNutritionPlan';
 import { MealRotationPreview, type RehearsalRotation } from './MealRotationPreview';
 import './logging.css';
 import './meal-editor.css';
@@ -17,6 +19,7 @@ export interface NutritionProps {
   readOnly?: boolean;
   syntheticRotationAccountId?: string;
   rehearsalRotation?: RehearsalRotation;
+  liveSyntheticPlan?: MealRotationPlan;
   date: string;
   options?: readonly MealOption[];
   plannedMeal: string | null;
@@ -65,7 +68,7 @@ function makeDraft(date: string, mealSlot?: MealSlot, name = '', mode: Draft['mo
 }
 
 export function Nutrition({
-  date, options, plannedMeal, onSelectMeal, meals, saveMeal, removeMeal, readOnly = false, syntheticRotationAccountId, rehearsalRotation,
+  date, options, plannedMeal, onSelectMeal, meals, saveMeal, removeMeal, readOnly = false, syntheticRotationAccountId, rehearsalRotation, liveSyntheticPlan,
 }: NutritionProps) {
   const id = useId();
   const editor = useRef<HTMLInputElement>(null);
@@ -328,7 +331,7 @@ export function Nutrition({
         <span><strong>Planned meals</strong><br /><span className="small">View the menu for this day</span></span>
       </summary>
       <p>Meal plans don’t count in your diary unless you log them.</p>
-      {syntheticRotationAccountId && !readOnly
+      {liveSyntheticPlan ? <LiveSyntheticNutritionPlan plan={liveSyntheticPlan} date={date}/> : syntheticRotationAccountId && !readOnly
         ? <MealRotationPreview key={syntheticRotationAccountId} date={date} owner={syntheticRotationAccountId} rehearsal={rehearsalRotation}
           fallback={mealChoices} actionsDisabled={pending || !!form} onDraft={(slot, recipe, element) => {
             rememberOrigin(element);

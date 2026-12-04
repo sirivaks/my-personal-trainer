@@ -1,6 +1,7 @@
+import {openLiveSyntheticPlanRepository} from './liveSyntheticPlanRepository';
 import {openGoogleRepository} from './googleRepository';
 import type {MealRotationPlan} from './localMealRotation';
-import {allowedGooglePilotOrigin,allowedSheetsPlanRehearsal} from './googlePilotOrigin';
+import {allowedGooglePilotOrigin,allowedSheetsPlanRehearsal,allowedLiveSyntheticPlanOrigin} from './googlePilotOrigin';
 import {confirmImportedProgramme, localImportedProgrammeKey, readImportedProgramme, withImportedProgrammeDays, type ImportedProgrammeActivation} from './importedProgrammeLocal';
 import {projectProgrammeImport} from '../domain/programmeImport';
 import {createClient} from '@supabase/supabase-js';
@@ -15,6 +16,7 @@ export interface Repository extends RecordStore, SessionAccess {
  activateImportedProgramme?:(account:string,source:string,startDate:string)=>Promise<RepositorySnapshot>;
  saveNutritionPlan?:(account:string,previous:MealRotationPlan|null,next:MealRotationPlan)=>Promise<RepositorySnapshot>;
  planRehearsal?:true;
+ liveSyntheticPlanQa?:true;
  mode:'local'|'supabase'|'sheets';
  readOnly?:boolean;
  prepareSheets?:()=>Promise<void>;
@@ -157,6 +159,13 @@ function makeSupabase(url:string,key:string):Repository {
 }
 export function openRepository():Repository {
  const mode=import.meta.env.VITE_ELUNIVA_BACKEND?.trim();
+ if(import.meta.env.VITE_ELUNIVA_LIVE_SYNTHETIC_PLAN_QA==='true'){
+  const id=import.meta.env.VITE_GOOGLE_CLIENT_ID?.trim();
+  if(mode!=='google-sheets'||!id||!allowedLiveSyntheticPlanOrigin(window.location.origin,id,import.meta.env.DEV)||
+     import.meta.env.VITE_ELUNIVA_SYNTHETIC_WRITES==='true'||import.meta.env.VITE_ELUNIVA_PLAN_REHEARSAL==='true')
+    throw new Error('The live fictional plan QA session is not configured.');
+  return openLiveSyntheticPlanRepository(id);
+ }
  if(mode==='google-sheets'){
   const id=import.meta.env.VITE_GOOGLE_CLIENT_ID?.trim();
   if(!id||!allowedGooglePilotOrigin(window.location.origin,id,import.meta.env.DEV))throw new Error('Google synthetic QA is only enabled on its verified local origin.');

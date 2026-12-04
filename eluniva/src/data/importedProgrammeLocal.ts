@@ -3,7 +3,7 @@ import { parseProgrammeImport, projectProgrammeImport, type ProgrammeImport } fr
 
 export type ImportedProgrammeActivation = Readonly<{
   schemaVersion: 1
-  environment: 'synthetic-local' | 'synthetic-sheets-rehearsal'
+  environment: 'synthetic-local' | 'synthetic-sheets-rehearsal' | 'live-synthetic-plans'
   accountId: string
   startDate: string
   programme: ProgrammeImport
