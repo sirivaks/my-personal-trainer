@@ -12,7 +12,7 @@
 .fit-shell button {cursor:pointer;min-width:44px;text-wrap:balance}
 .fit-shell button[disabled] {opacity:.65;cursor:default}
 .fit-shell :focus-visible {outline:3px solid #85452e;outline-offset:3px}
-.fit-shell input,.fit-shell select {display:block;border:1px solid #8b786a;border-radius:4px;background:#fffcf7;color:var(--fit-ink);padding:6px 10px;max-width:100%;margin-top:3px}
+.fit-shell input,.fit-shell select {display:block;border:1px solid var(--el-control-line);border-radius:var(--el-control-radius);background-color:var(--el-control-fill);color:var(--fit-ink);padding:6px 10px;max-width:100%;margin-top:3px}
 .fit-mast,.fit-actions {display:flex;align-items:center;justify-content:space-between;gap:8px 14px;flex-wrap:wrap}
 .fit-mast {padding-bottom:10px;border-bottom:1px solid var(--fit-hair);color:var(--fit-muted);font-size:.75rem;letter-spacing:.08em;text-transform:uppercase}
 .fit-actions {justify-content:flex-start;margin-top:10px}

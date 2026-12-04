@@ -36,7 +36,8 @@ type WorkoutProps={
   activateProgramme?:()=>Promise<void>
   importedProgramme?:ImportedProgrammeActivation
   activateImportedProgramme?:(source:string,startDate:string)=>Promise<void>
-  syntheticProgrammePreview?:boolean
+  testProgrammeTools?:boolean
+  canRunImported?:boolean
   sheetsPlanRehearsal?:boolean
   onBackFromDirect?:()=>void
   directBackLabel?:string
@@ -100,7 +101,7 @@ function ImportedStage({steps}:{steps:readonly ImportedProgrammeStep[]}) {
     {step.technique&&<p>{step.technique}</p>}</li>)}</ol>
 }
 
-export function Fitness({date, today, days, logs, saveWorkout, removeWorkout, onDateChange,customWorkouts=[],saveCustomWorkouts,scheduledWorkouts=[],safetyBlocks=[],blockDate,scheduleCustom,readOnly=false,recoveryStorageKey,onTrainingChange,programme,activateProgramme,importedProgramme,activateImportedProgramme,syntheticProgrammePreview=false,sheetsPlanRehearsal=false,initialView='atelier',onBackFromDirect,directBackLabel='Back to Fitness'}:WorkoutProps) {
+export function Fitness({date, today, days, logs, saveWorkout, removeWorkout, onDateChange,customWorkouts=[],saveCustomWorkouts,scheduledWorkouts=[],safetyBlocks=[],blockDate,scheduleCustom,readOnly=false,recoveryStorageKey,onTrainingChange,programme,activateProgramme,importedProgramme,activateImportedProgramme,testProgrammeTools=false,canRunImported=false,sheetsPlanRehearsal=false,initialView='atelier',onBackFromDirect,directBackLabel='Back to Fitness'}:WorkoutProps) {
   const baseToday=useRef(today??date).current
   const [customActive,setCustomActive]=useState<CustomWorkout|null>(null)
   const [customName,setCustomName]=useState('')
@@ -196,7 +197,7 @@ export function Fitness({date, today, days, logs, saveWorkout, removeWorkout, on
     setError('')
   }
   async function confirmProgrammeActivation(){
-    if(!activateProgramme||programme||readOnly||write.current)return
+    if(!testProgrammeTools||!activateProgramme||programme||readOnly||write.current)return
     write.current=true;setPending(true);setError('');setFeedback('')
     try{await activateProgramme();setConfirmProgramme(false);setFeedback('Programme activated.')}
     catch{setError('Programme could not be activated. Existing records haven’t changed.')}
@@ -205,7 +206,7 @@ export function Fitness({date, today, days, logs, saveWorkout, removeWorkout, on
   function togglePlan(){setCustomActive(null);setOpenedLogId(null);move('week');setWeek(monday(date))}
   const activeExercises=customActive?.exercises??(dateSnapshot&&dateSnapshot.name===current.name?dateSnapshot.exercises:undefined)
   const activeGuide=activeExercises?null:current.guide
-  const activeImported=syntheticProgrammePreview&&recoveryStorageKey&&!customActive&&!opened?importedGuidance(current.imported):null
+  const activeImported=canRunImported&&recoveryStorageKey&&!customActive&&!opened?importedGuidance(current.imported):null
   const plannedMovements=activeImported?.movements??activeGuide?.movements??activeExercises?.map((name,index)=>({id:`custom-${index}`,name,target:'',cue:''}))??[]
   const movements=sessionAnchor?.movements??plannedMovements
   const partialExercises=movements.flatMap(({id,name})=>{
@@ -280,7 +281,7 @@ export function Fitness({date, today, days, logs, saveWorkout, removeWorkout, on
     const info=forDate(d), label=info.status==='Stopped'?'Session stopped':info.name??(info.imported?.kind==='recreation'?'Recreation day.':info.imported?.kind==='recovery'?'Recovery day.':info.entry?'Space to recover.':days.length?'No workout planned.':'Make time to move.')
     const kind=weekly?info.guarded||!info.name?'recovery':/walk/i.test(info.name)?'cardio':/mobility/i.test(info.name)?'mobility':'strength':'atelier'
     return <section className="fit-feature"><div><p className="fit-kicker">{weekly?info.status:<>{d===baseToday?'Today · ':''}{readable(d)} · {info.status}</>}</p>{weekly?<h2>{label}</h2>:title(label)}
-    <p>{info.guarded?'This session can’t be started or resumed.':info.imported?'From your training plan.':info.guide?info.guide.length+' min · '+info.guide.movements.length+' movements':info.snapshot?info.snapshot.exercises.length+' exercises · Scheduled custom workout':info.entry?'Plan space for recovery.':days.length?'Browse your training week to see the rest of your plan.':'Start with a plan or create a workout at your own pace.'}</p>
+    <p>{info.guarded?'This session can’t be started or resumed.':info.imported?'From your training plan.':info.guide?info.guide.length+' min · '+info.guide.movements.length+' movements':info.snapshot?info.snapshot.exercises.length+' exercises · Scheduled custom workout':info.entry?'Plan space for recovery.':days.length?'Browse your training week to see the rest of your plan.':'Nothing is scheduled yet.'}</p>
     <div className="fit-actions">{info.guarded||info.log||info.entry?<Primary onClick={()=>openDate(d)}>{choose(d)}</Primary>:days.length?<Primary onClick={togglePlan}>Find a training day</Primary>:null}</div></div>
     <Photo key={kind} kind={kind} className={weekly?'fit-week-photo':'fit-portrait'}/>
     </section>
@@ -318,7 +319,8 @@ export function Fitness({date, today, days, logs, saveWorkout, removeWorkout, on
   function openCustom(workout:CustomWorkout) {setDetailOrigin(view==='custom'?'custom':'atelier');setOpenedLogId(null);setCustomActive(workout);setSession(blankSession());move('detail')}
 
   const savedPlanStart=importedProgramme?.startDate??programme?.startDate
-  const canSetUp=!readOnly&&(!!activateProgramme||syntheticProgrammePreview)
+  const canSetUp=!readOnly&&testProgrammeTools
+  const canManage=canSetUp||!!savedPlanStart||days.length>0
   const canCreate=!readOnly&&!!saveCustomWorkouts
   const journalRecords=logs.filter(log=>log.date===date&&log.id!==current.log?.id)
 
@@ -341,7 +343,7 @@ export function Fitness({date, today, days, logs, saveWorkout, removeWorkout, on
       <div><h2>Training plan</h2>
         <p>{importedProgramme?importedProgramme.programme.name+' · Starts '+readable(importedProgramme.startDate):programme?syntheticProgramme.name+' · Starts '+readable(programme.startDate):days.length?'See what’s planned and revisit your workout days.':'Revisit your recorded workout days.'}</p>
       </div>
-      {canSetUp&&<button type="button" className="fit-small fit-plan-edit" aria-label="Programme settings" disabled={pending} onClick={()=>move('setup')}>
+      {canManage&&<button type="button" className="fit-small fit-plan-edit" aria-label="Programme settings" disabled={pending} onClick={()=>move('setup')}>
         <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round"><path d="m4 16-.8 4.8 4.8-.8L19.4 8.6l-4-4L4 16Z"/><path d="m13.8 6.2 4 4"/></svg>
       </button>}
       <div className="fit-actions"><LinkButton disabled={pending} onClick={togglePlan}>View training week</LinkButton>
@@ -359,19 +361,20 @@ export function Fitness({date, today, days, logs, saveWorkout, removeWorkout, on
         <div className="fit-actions"><LinkButton onClick={()=>openCustom(workout)}>View workout</LinkButton><LinkButton onClick={()=>openComposer(workout)}>Edit workout</LinkButton>{scheduleCustom&&<LinkButton onClick={()=>{setScheduleTarget(workout);setScheduleDate(scheduleDays[0]?.date??'');move('custom')}}>Schedule workout</LinkButton>}</div></div>)}
     </section>}
   </>}
-  {view==='setup'&&canSetUp&&<>
+  {view==='setup'&&canManage&&<>
     {heading('Fitness Atelier')}
     <section className="fit-list" aria-label="Training programme"><h1>{days.length?'Programme settings':'Set up your plan'}</h1>
       {programme&&<p>{syntheticProgramme.name+' · Starts '+readable(programme.startDate)}</p>}
-      {activateProgramme&&!programme&&<section className="fit-plan-option"><h2>Studio Foundations</h2>
+      {canSetUp&&activateProgramme&&!programme&&<section className="fit-plan-option"><h2>Studio Foundations</h2>
         <p>Try two fictional training weeks starting {readable(syntheticActivation.startDate)}. Your current plans and records stay as they are.</p>
         {confirmProgramme?<div className="fit-actions"><Primary disabled={pending} onClick={()=>void confirmProgrammeActivation()}>Confirm activation</Primary><LinkButton disabled={pending} onClick={()=>setConfirmProgramme(false)}>Cancel</LinkButton></div>:<LinkButton disabled={pending} onClick={()=>setConfirmProgramme(true)}>Review Studio Foundations</LinkButton>}
       </section>}
-      {syntheticProgrammePreview&&<ProgrammeImportPreview defaultStartDate={sheetsPlanRehearsal?baseToday:addDays(baseToday,28)} sheetsRehearsal={sheetsPlanRehearsal} existingDates={new Set([
+      {canSetUp&&(!!activateImportedProgramme||!!importedProgramme)&&<ProgrammeImportPreview defaultStartDate={sheetsPlanRehearsal?baseToday:addDays(baseToday,28)} sheetsRehearsal={sheetsPlanRehearsal} existingDates={new Set([
         ...days.map(day=>day.date),...logs.map(log=>log.date),...scheduledWorkouts.map(workout=>workout.date),...safetyBlocks,
       ])} active={importedProgramme} activate={activateImportedProgramme}
       onOpenWeek={startDate=>{select(startDate);browseWeek(startDate);move('week')}}/>}
-      {importedProgramme&&!syntheticProgrammePreview&&<p>{importedProgramme.programme.name+' · Starts '+readable(importedProgramme.startDate)}</p>}
+      {importedProgramme&&!canSetUp&&<p>{importedProgramme.programme.name+' · Starts '+readable(importedProgramme.startDate)}</p>}
+      {!canSetUp&&<><p>Your scheduled sessions are in the training calendar.</p><LinkButton onClick={togglePlan}>Open training week</LinkButton></>}
     </section>
   </>}
   {view==='week'&&<>

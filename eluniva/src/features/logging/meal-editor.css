@@ -45,8 +45,8 @@
   padding: 8px 12px;
   font-size: 1rem;
   line-height: 1.3;
-  border: 1px solid #ae9d8e;
-  border-radius: 6px;
+  border: 1px solid var(--el-control-line);
+  border-radius: var(--el-control-radius);
 }
 .nutrition-logging .diary-editor :is(input, select)[aria-invalid="true"] { border-color: #8b2830; }
 .nutrition-logging .diary-editor .el-error {

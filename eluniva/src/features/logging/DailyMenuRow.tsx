@@ -38,8 +38,8 @@ export function PlannedNutrients({ values }: { values: PlannedNutrition }) {
   </>;
 }
 
-export function DailyMenuRow({ slot, recipe, changed, summaryRef, children }: {
-  slot: MealSlot; recipe?: Recipe; changed?: boolean; summaryRef?: Ref<HTMLElement>; children?: ReactNode;
+export function DailyMenuRow({ slot, recipe, changed, summaryRef, onDisclosureChange, children }: {
+  slot: MealSlot; recipe?: Recipe; changed?: boolean; summaryRef?: Ref<HTMLElement>; onDisclosureChange?: (open: boolean) => void; children?: ReactNode;
 }) {
   const [open, setOpen] = useState(false);
   const portion = recipe?.portion;
@@ -54,7 +54,7 @@ export function DailyMenuRow({ slot, recipe, changed, summaryRef, children }: {
     </span>}
   </span>;
   return <section className="meal-plan-slot my-menu-row" aria-label={dailyMealLabel[slot]}>
-    {recipe || children ? <details name="my-menu-recipe" onToggle={event => setOpen(event.currentTarget.open)}>
+    {recipe || children ? <details name="my-menu-recipe" onToggle={event => { const expanded = event.currentTarget.open; setOpen(expanded); onDisclosureChange?.(expanded); }}>
       <summary ref={summaryRef} className="my-menu-row-summary">{copy}
         <svg width={20} height={20} viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m9 6 6 6-6 6" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/></svg>
       </summary>

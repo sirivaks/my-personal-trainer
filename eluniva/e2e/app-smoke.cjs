@@ -45,7 +45,6 @@ async function steps(page,value) {
 const mealName='Synthetic Rowan meal';
 async function openMealDraft(page,slot='lunch') {
   await button(page,'Add food to '+slot).click();
-  await button(page,'Enter food manually').click();
 }
 async function meals(page) {
   await tab(page,'Nutrition');

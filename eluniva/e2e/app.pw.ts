@@ -284,9 +284,9 @@ test('mobile date is keyboard-reachable; aligned metrics and demo records retain
   for(const m of metricBoxes)expect(m.labelBottom).toBeLessThanOrEqual(m.valueTop);
   await expect(header.locator('.el-date-text time')).toHaveAttribute('datetime','2026-12-09');
   await expect(header.locator('.el-date-text time')).not.toHaveText(isInitialDate!);
-  await button(page,'Back to demo day').click();
-  await expect(date).toHaveValue('2026-12-07');
   await expect(button(page,'Back to demo day')).toHaveCount(0);
+  await date.fill('2026-12-07');
+  await expect(date).toHaveValue('2026-12-07');
   await expect(metrics).not.toContainText(/6,?142/);
   await expect(metrics).toContainText('—');
   await expect(metrics).toContainText(/not logged|unavailable/i);
@@ -694,7 +694,8 @@ test('R08 R09 R10 diary preserves legacy slots, drafts recent foods, safely retr
   await page.getByLabel('Journal date',{exact:true}).fill('2026-12-09');
   const dinner=diary.getByRole('region',{name:'Dinner',exact:true});
   await button(dinner,'Add food to dinner').click();
-  await button(dinner,first.name).click();
+  await page.getByText('Recent foods',{exact:true}).click();
+  await button(page,first.name).click();
   expect(await entries()).toHaveLength(2);
   await expect(page.getByLabel('Food name',{exact:true})).toBeFocused();
   await expect(page.getByLabel('Calories (kcal)',{exact:true})).toHaveValue('0');

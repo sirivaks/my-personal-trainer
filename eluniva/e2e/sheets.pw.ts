@@ -224,6 +224,10 @@ test('disconnect and sign in with a different synthetic Google account',async({p
   await openHomeDailyMenu(page);
   await expect(page.getByText('Synthetic second account lunch',{exact:true})).toBeVisible();
   await expect(page.getByText('Synthetic first account lunch',{exact:true})).toBeHidden();
+  await page.getByLabel('Menu date',{exact:true}).fill('2026-12-08');
+  await expect(page.getByText('No menu has been set for this day.',{exact:true})).toBeVisible();
+  await expect(page.getByText('Synthetic second account lunch',{exact:true})).toBeHidden();
+  await expect(page.getByText('Garden menu',{exact:true})).toHaveCount(0);
   const accesses=mock.external.slice(start).filter(r=>r.method==='GET'&&r.url.host==='sheets.googleapis.com');
   expect(accesses.length).toBeGreaterThan(0);
   expect(accesses.every(r=>r.url.pathname.includes(otherFile)&&r.auth==='Bearer '+tokenTwo)).toBeTruthy();
@@ -235,7 +239,6 @@ const goNutrition=(page:Page)=>page.getByRole('navigation').getByRole('button',{
 const act=(page:Page,name:string)=>page.getByRole('button',{name,exact:true});
 async function openMealDraft(page: Page) {
  await act(page,'Add food to lunch').click();
- await act(page,'Enter food manually').click();
 }
 test('@writes saves, edits and deletes across reconnects, without duplicating an ambiguous append',async({page,context})=>{
  const mock=await setup(context,{writes:true,loseFirstAppendResponse:true});

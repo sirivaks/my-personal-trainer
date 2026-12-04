@@ -20,6 +20,6 @@ export default defineConfig({
     url: baseURL,
     reuseExistingServer: !process.env.CI,
     cwd: process.cwd(),
-    env: { VITE_SUPABASE_URL: process.env.ELUNIVA_QA_BACKEND ? (process.env.VITE_SUPABASE_URL ?? '') : '', VITE_SUPABASE_PUBLISHABLE_KEY: process.env.ELUNIVA_QA_BACKEND ? (process.env.VITE_SUPABASE_PUBLISHABLE_KEY ?? '') : '' },
+    env: { VITE_ELUNIVA_TEST_PROGRAMMES:'true', VITE_SUPABASE_URL: process.env.ELUNIVA_QA_BACKEND ? (process.env.VITE_SUPABASE_URL ?? '') : '', VITE_SUPABASE_PUBLISHABLE_KEY: process.env.ELUNIVA_QA_BACKEND ? (process.env.VITE_SUPABASE_PUBLISHABLE_KEY ?? '') : '' },
   },
 })

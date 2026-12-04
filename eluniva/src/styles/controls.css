@@ -1,0 +1,127 @@
+/* Shared interaction finish. Contextual links, utility icon buttons and native date
+   overlays retain their own compositions; everyday form controls share these tokens. */
+:root {
+  --el-control-radius: 8px;
+  --el-control-line: #948174;
+  --el-control-secondary-line: #9b8879;
+  --el-control-fill: #fffcf7;
+  --el-control-selected: #f3e7d9;
+  --el-control-gap: .75rem;
+}
+
+button:not(nav button, .el-home button, .sign-page button, .fa-weekdays button, .fit-month-dates button, .fit-weekdates button) {
+  border-radius: var(--el-control-radius);
+  font-weight: 600;
+  line-height: 1.25;
+  min-inline-size: var(--el-touch);
+}
+button.secondary { border-color: var(--el-control-secondary-line); }
+
+:where(.el-journal-shell, .sign-page) :is(input:not([type="radio"], [type="checkbox"], [type="hidden"]), select, textarea) {
+  border: 1px solid var(--el-control-line);
+  border-radius: var(--el-control-radius);
+  background-color: var(--el-control-fill);
+  min-block-size: var(--el-touch);
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  font-family: var(--el-interface);
+  font-size: 1rem; /* iOS: a text field does not need to trigger focus zoom. */
+  line-height: 1.3;
+}
+/* Purpose-built chevron, native picker semantics. Lists stay native. */
+:is(.el-journal-shell, .sign-page) select:not([multiple], [size]:not([size="1"])) {
+  -webkit-appearance: none;
+  appearance: none;
+  padding-inline-end: 2.25rem;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='m4.5 6 3.5 3.5L11.5 6' fill='none' stroke='%23823f2e' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-position: right 10px center;
+  background-size: 16px 16px;
+  background-repeat: no-repeat;
+}
+@media (forced-colors: active) {
+  :is(.el-journal-shell, .sign-page) select:not([multiple], [size]:not([size="1"])) {
+    -webkit-appearance: menulist;
+    appearance: auto;
+    padding-inline-end: 10px;
+    background-image: none;
+  }
+}
+:where(.el-journal-shell, .sign-page) :is(input, select, textarea)[aria-invalid="true"] {
+  border-color: #8b2830;
+}
+:where(.el-journal-shell, .sign-page) :is(input[type="radio"], input[type="checkbox"]) {
+  accent-color: var(--el-clay);
+  min-block-size: 0;
+}
+
+#journal form .row { gap: var(--el-control-gap); }
+:where(#journal) label > :is(input:not([type="radio"], [type="checkbox"]), select, textarea) {
+  margin-block-start: .25rem;
+}
+
+/* In-place, compact meal chooser. A whole radio row is tappable and the native
+   control remains available to keyboard and assistive technology. */
+.nutrition-menu-screen .my-menu-chooser {
+  margin-block: 12px 4px;
+  padding-block-start: 12px;
+}
+.my-menu-chooser :is(fieldset, legend) {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  padding: 0;
+  margin: 0;
+  border: 0;
+}
+.my-menu-chooser legend { margin-block-end: 8px; color: var(--el-espresso); font-weight: 650; }
+.my-menu-chooser-options { display: grid; gap: 6px; }
+.nutrition-menu-screen .my-menu-chooser .my-menu-chooser-option {
+  display: grid;
+  grid-template-columns: 20px minmax(0,1fr);
+  align-items: center;
+  gap: .625rem;
+  padding: 8px 10px;
+  margin: 0;
+  min-block-size: var(--el-touch);
+  border: 1px solid var(--el-control-secondary-line);
+  border-radius: var(--el-control-radius);
+  color: var(--el-espresso);
+  background: var(--el-control-fill);
+  line-height: 1.3;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.nutrition-menu-screen .my-menu-chooser .my-menu-chooser-option:has(:checked) {
+  border-color: var(--el-clay);
+  background: var(--el-control-selected);
+}
+.nutrition-menu-screen .my-menu-chooser .my-menu-chooser-option:focus-within {
+  outline: 2px solid var(--el-focus);
+  outline-offset: 1px;
+}
+.nutrition-menu-screen .my-menu-chooser .my-menu-chooser-option input {
+  appearance: auto;
+  width: 18px;
+  height: 18px;
+  min-height: 0;
+  box-sizing: border-box;
+  padding: 0;
+  margin: 0;
+}
+.nutrition-menu-screen .my-menu-chooser .my-menu-chooser-option input:focus-visible { outline: none; }
+.nutrition-menu-screen .my-menu-chooser-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: stretch;
+  inline-size: min(100%, 16.25rem);
+  gap: min(var(--el-control-gap), 14px);
+  margin-block-start: .875rem;
+  margin-inline-start: auto;
+  scroll-margin-block-end: calc(var(--el-nav-height, 5rem) + .75rem);
+}
+.nutrition-menu-screen .my-menu-chooser-actions button {
+  max-inline-size: 100%;
+  padding-inline: 5px;
+  font-size: .9375rem;
+  overflow-wrap: anywhere;
+}

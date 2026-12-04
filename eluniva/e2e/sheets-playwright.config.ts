@@ -6,7 +6,7 @@ const common={browserName:'chromium' as const,viewport:{width:390,height:844},ac
 const config=(port:number,write:boolean)=>({
   command:`npm run dev -- --host 127.0.0.1 --port ${port} --strictPort`,
   url:`http://127.0.0.1:${port}`,reuseExistingServer:false,cwd:process.cwd(),
-  env:{VITE_SUPABASE_URL:'',VITE_SUPABASE_PUBLISHABLE_KEY:'',VITE_SUPABASE_ANON_KEY:'',
+  env:{VITE_ELUNIVA_TEST_PROGRAMMES:'true',VITE_SUPABASE_URL:'',VITE_SUPABASE_PUBLISHABLE_KEY:'',VITE_SUPABASE_ANON_KEY:'',
     VITE_ELUNIVA_BACKEND:'google-sheets',VITE_GOOGLE_CLIENT_ID:'synthetic.apps.googleusercontent.com',
     VITE_ELUNIVA_SYNTHETIC_WRITES:String(write)}
 })
