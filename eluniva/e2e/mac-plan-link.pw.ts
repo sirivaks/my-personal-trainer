@@ -1,4 +1,5 @@
 import {expect,test} from '@playwright/test';
+import {nativeWorkout,nativeTabs} from '../src/data/macNativeQaFixtures';
 
 const docId='fixture-fitness-dos-12345',sheetId='fixture-nutrition-sheet-12345';
 const token='ya29.not-real-mac-link-synthetic';
@@ -12,36 +13,17 @@ const nutrition={rotation:{week:Object.fromEntries(days.map((d,i)=>[d,i===0?{kin
  menus:[{id:'harbor',name:'Harbor test menu',meals:{lunch:'fixture-bowl'}}],
  recipes:[{id:'fixture-bowl',name:'Test grain bowl',portion:'1 test bowl',method:'Combine cooked grains and greens.'}]},swaps:[]};
 
-const nativeWorkout=(edited:boolean)=>[
- edited?'Updated Harbor test programme':'Harbor test programme',
- 'Private personal programme | 1 weeks | 1 gym days/week | 1 planned workouts | Maximum 30 minutes/session',
- 'Weekly schedule',...days.map((day,i)=>day+' — '+(i===0?'Harbor test workout':'Rest')),
- 'Monday — Harbor test workout and technique','Warm-up and activation: Gentle treadmill walk.',
- '1. Test squat — 2 × 8–10 · Rest 45 sec','Primary: Quadriceps · Secondary: Glutes','Use a comfortable range.',
- 'Cardio: Easy walking.','Cooldown: Easy breathing.'
-].join('\n');
-const nativeTabs:Record<string,unknown[][]>={
- Programme:[['field','value'],['version','1.0'],['status','QA'],['energy_kcal_approx',1800],['protein_g','50–60']],
- Rotation:[['weekday','menu_id'],...days.map(d=>[d,'fruit'])],
- Recipes:[['recipe_id','menu_id','meal_slot','name','instructions','kcal','protein_g','carbs_g','fat_g','fibre_g'],
-  ['r1','fruit','breakfast','Fictional cereal','Combine in a bowl',250,9,42,5,2],
-  ['r2','fruit','lunch','Test grain bowl','Combine cooked grains and greens',345,12,44,8,6],
-  ['r3','fruit','snack','Fictional fruit','Slice it',50,0,10,0,3],
-  ['r4','fruit','dinner','Fictional soup','Heat gently',390,12,40,15,6]],
- Ingredients:[['recipe_id','ingredient_id','quantity','unit','kcal','protein_g','carbs_g','fat_g','fibre_g'],['r2','example-grain',200,'g',345,12,44,8,6]],
- Daily_totals:[['menu_id','kcal','protein_g','carbs_g','fat_g','fibre_g'],['fruit',1035,33,136,28,17]],
- Coffee:[['item','quantity','unit','kcal','note'],['Coffee',150,'ml',0,'Optional']],
-};
 for(const native of [false,true])
 test((native?'Native layouts':'Legacy layout')+': linked files restore only for their owner and fail closed',async({page,context})=>{
  if(native)await page.setViewportSize({width:390,height:844});
- let subject='owner-synthetic-alpha', revoked=false, unmarked=false, changing=false, revision=1, contentReads=0;
+ let subject='owner-synthetic-alpha', revoked=false, unmarked=false, changing=false, revision=1, contentReads=0, creates=0;
  const unexpected:string[]=[];
+ const evidence=process.env.ELUNIVA_RENDER_EVIDENCE;
  await context.route('**/*',async route=>{
   const u=new URL(route.request().url());const path=decodeURIComponent(u.pathname);
   const reply=(value:unknown,status=200)=>route.fulfill({status,contentType:'application/json',headers:{'Access-Control-Allow-Origin':'*'},body:JSON.stringify(value)});
   if(u.origin==='http://localhost:5173')return route.continue();
-  if(route.request().method()==='OPTIONS')return route.fulfill({status:204,headers:{'Access-Control-Allow-Origin':'*','Access-Control-Allow-Methods':'GET,OPTIONS','Access-Control-Allow-Headers':'Authorization,Accept'}});
+  if(route.request().method()==='OPTIONS')return route.fulfill({status:204,headers:{'Access-Control-Allow-Origin':'*','Access-Control-Allow-Methods':'GET,POST,OPTIONS','Access-Control-Allow-Headers':'Authorization,Accept,Content-Type'}});
   if(u.hostname==='accounts.google.com'&&path==='/gsi/client')return route.fulfill({status:200,contentType:'application/javascript',body:
    `window.google={accounts:{oauth2:{initTokenClient(c){
    if(c.scope!=='openid https://www.googleapis.com/auth/drive.file'||c.include_granted_scopes!==false)throw Error('Bad scope');
@@ -61,7 +43,32 @@ test((native?'Native layouts':'Legacy layout')+': linked files restore only for 
     }]}));}};}
    }};`});
   expect((await route.request().allHeaders()).authorization).toBe('Bearer '+token);
-  expect(route.request().method()).toBe('GET');expect(u.href).not.toContain(token);
+  expect(u.href).not.toContain(token);
+  if(native&&route.request().method()==='POST'){
+   const data=route.request().postData()??'';expect(data).not.toContain(token);
+   if(u.host==='www.googleapis.com'&&path==='/upload/drive/v3/files'){
+    expect(creates++).toBe(0);expect(u.searchParams.get('uploadType')).toBe('multipart');
+    expect(data).toContain('Eluniva QA Fitness Source');expect(data).toContain('Harbor test programme');
+    expect(data).toContain('Eluniva native-layout synthetic fixture v1. No personal data.');
+    return reply({id:docId});
+   }
+   if(u.host==='www.googleapis.com'&&path==='/drive/v3/files'){
+    expect(creates++).toBe(1);
+    expect(route.request().postDataJSON()).toEqual({
+     name:'Eluniva QA Nutrition Source',mimeType:'application/vnd.google-apps.spreadsheet',
+     description:'Eluniva native-layout synthetic fixture v1. No personal data.',
+    });
+    return reply({id:sheetId});
+   }
+   if(u.host==='sheets.googleapis.com'&&path==='/v4/spreadsheets/'+sheetId+':batchUpdate'){
+    expect(creates++).toBe(2);const {requests}=route.request().postDataJSON();
+    expect(requests).toHaveLength(Object.keys(nativeTabs).length*2);
+    expect(requests.filter((item:{addSheet?:unknown})=>item.addSheet).map((item:{addSheet:{properties:{title:string}}})=>item.addSheet.properties.title)).toEqual(Object.keys(nativeTabs));
+    expect(data).not.toContain('formulaValue');
+    return reply({spreadsheetId:sheetId});
+   }
+  }
+  expect(route.request().method()).toBe('GET');
   if(u.hostname==='openidconnect.googleapis.com'&&path==='/v1/userinfo')return reply({sub:subject});
   if(u.hostname==='www.googleapis.com'&&path.startsWith('/drive/v3/files/')&&!path.endsWith('/export')){
    const id=path.split('/').pop(),isDoc=id===docId;
@@ -99,6 +106,16 @@ test((native?'Native layouts':'Legacy layout')+': linked files restore only for 
  };
  await signIn();
  await button('Link my plans').click();
+ if(native){
+  if(evidence)await page.screenshot({path:evidence+'/link.png',fullPage:true});
+  expect(creates).toBe(0);
+  await button('Create two private test files').click();
+  await expect(page.getByRole('status').filter({hasText:'Test files are ready'})).toBeVisible();
+  expect(creates).toBe(3);
+  expect(await page.evaluate(()=>localStorage.length)).toBe(0);
+  await expect(button('Review both test plans')).toBeDisabled();
+  contentReads=0;
+ }
  await button('Choose Fitness test document').click();
  await button('Choose Nutrition test spreadsheet').click();
  unmarked=true;
@@ -116,9 +133,13 @@ test((native?'Native layouts':'Legacy layout')+': linked files restore only for 
  await button('Review both test plans').click();
  await expect(page.getByRole('region',{name:'Plan preview'})).toContainText(native?'Daily menus and recipes':'Harbor test menu');
  expect(await page.evaluate(()=>localStorage.length)).toBe(0);
+ if(native&&evidence)await page.screenshot({path:evidence+'/review.png',fullPage:true});
  await button('Confirm test links').click();
  await expect(page.getByRole('heading',{name:'Harbor test workout',exact:true})).toBeVisible();
- if(native)await expect(page.getByRole('link',{name:'View daily menu'})).toBeVisible();
+ if(native){
+  await expect(page.getByRole('link',{name:'View daily menu'})).toBeVisible();
+  if(evidence)await page.screenshot({path:evidence+'/home.png',fullPage:true});
+ }
  else await expect(page.getByRole('link',{name:/Harbor test menu/})).toContainText('Test grain bowl');
  const stored=await page.evaluate(()=>JSON.stringify(Object.entries(localStorage)));
  expect(stored).toContain(docId);expect(stored).not.toContain(token);expect(stored).not.toContain('Harbor');expect(stored).not.toContain(subject);
@@ -127,6 +148,7 @@ test((native?'Native layouts':'Legacy layout')+': linked files restore only for 
   await expect(page.getByRole('heading',{name:'Harbor test programme',exact:true})).toBeVisible();
   await page.getByText('Test squat',{exact:true}).click();
   await expect(page.getByText(/2 × 8–10 · Rest 45 sec/)).toBeVisible();
+  if(evidence)await page.screenshot({path:evidence+'/fitness.png',fullPage:true});
  }else await expect(page.getByRole('region',{name:'Training programme'})).toContainText('Harbor test programme');
  await page.getByRole('navigation').getByRole('button',{name:'Nutrition',exact:true}).click();
  await page.getByRole('button',{name:/Planned meals/}).click();
@@ -135,6 +157,7 @@ test((native?'Native layouts':'Legacy layout')+': linked files restore only for 
   await page.getByText('Test grain bowl',{exact:true}).click();
   await expect(page.getByText('200 g example grain',{exact:true})).toBeVisible();
   expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  if(evidence)await page.screenshot({path:evidence+'/nutrition.png',fullPage:true});
  }
  await signOut();await page.reload();revision=2;await signIn();
  await expect(page.getByRole('heading',{name:'Harbor test workout',exact:true})).toBeVisible();

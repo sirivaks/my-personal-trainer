@@ -10,6 +10,7 @@ export type LinkPreview=Readonly<{fitness:string;nutrition:string;startDate:stri
 export type LinkStatus=Readonly<{kind:'empty'|'linked'|'unavailable'}>;
 export type MacPlanLink={
  status(subject:string):LinkStatus;
+ createSynthetic(subject:string):Promise<void>;
  pick(subject:string,kind:SourceKind):Promise<boolean>;
  preview(subject:string):Promise<LinkPreview>;
  confirm(subject:string):Promise<RepositorySnapshot>;
@@ -74,6 +75,16 @@ export function openMacPlanLinkRepository(clientId:string,key:string):Repository
  }
  const macPlanLink:MacPlanLink={
   status:subject=>{try{current(subject);return state;}catch{return {kind:'unavailable'};}},
+  async createSynthetic(subject){
+   const g=current(subject);
+   if(selecting||resolving||writing||ready||selected.fitness||selected.nutrition||state.kind==='linked')
+    throw new Error('Finish reviewing the files already selected.');
+   writing=true;
+   try{
+    await sources.provision(g);
+    if(current(subject)!==g)throw new Error('Reconnect Google to continue.');
+   }finally{writing=false;}
+  },
   async pick(subject,kind){
    const g=current(subject);
    if(selecting||resolving||writing)throw new Error('Wait for the current check to finish.');

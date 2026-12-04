@@ -1,4 +1,5 @@
 import {safeId,type GrantSession} from './googleAuth';
+import {nativeWorkout,nativeTabs} from './macNativeQaFixtures';
 import {boundedJson,boundedText} from './liveSyntheticPlanTransport';
 import {parseProgrammeImport} from '../domain/programmeImport';
 import {validateMealRotationPlan,type MealRotationPlan} from './localMealRotation';
@@ -101,5 +102,38 @@ export function makeMacLinkSources(current:()=>GrantSession|null, fetcher:typeof
   await unchanged();
   return {kind:'legacy',startDate:fitness.startDate,programme,nutritionPlan};
  }
- return {contents};
+ const attempted=new WeakSet<GrantSession>();
+ async function post(grant:GrantSession,url:URL,body:string,type='application/json'){
+  assertGrant(grant);
+  const response=await fetcher(url,{method:'POST',headers:{Authorization:'Bearer '+grant.accessToken,Accept:'application/json','Content-Type':type},body,
+   credentials:'omit',redirect:'error',cache:'no-store',signal:AbortSignal.any([grant.controller.signal,AbortSignal.timeout(15000)])});
+  assertGrant(grant);
+  const json=obj(await boundedJson(response,16000));
+  assertGrant(grant);
+  return json;
+ }
+ async function provision(grant:GrantSession){
+  assertGrant(grant);
+  if(attempted.has(grant))throw noAccess();
+  attempted.add(grant);
+  const fileMeta=(kind:SourceKind)=>JSON.stringify({name:LINK_SOURCE[kind].title,mimeType:LINK_SOURCE[kind].mime,description:nativeMarker});
+  const boundary='eluniva_qa_'+crypto.randomUUID().replace(/-/g,'');
+  const docBody=['--'+boundary,'Content-Type: application/json; charset=UTF-8','',fileMeta('fitness'),
+   '--'+boundary,'Content-Type: text/plain; charset=UTF-8','',nativeWorkout(false),'--'+boundary+'--',''].join('\r\n');
+  const fitness=(await post(grant,new URL('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id'),
+   docBody,'multipart/related; boundary='+boundary)).id;
+  if(!safeId(fitness)||(await verify(grant,fitness,'fitness')).layout!=='native')throw noAccess();
+  const nutrition=(await post(grant,new URL('https://www.googleapis.com/drive/v3/files?fields=id'),fileMeta('nutrition'))).id;
+  if(!safeId(nutrition)||nutrition===fitness||(await verify(grant,nutrition,'nutrition')).layout!=='native')throw noAccess();
+  const requests=Object.entries(nativeTabs).flatMap(([title,rows],i)=>{
+   const sheetId=40000+i;
+   return [{addSheet:{properties:{sheetId,title,gridProperties:{rowCount:1100,columnCount:16}}}},
+    {updateCells:{start:{sheetId,rowIndex:0,columnIndex:0},rows:rows.map(row=>({values:row.map(value=>({userEnteredValue:
+     typeof value==='number'?{numberValue:value}:{stringValue:value}}))})),fields:'userEnteredValue'}}];
+  });
+  await post(grant,new URL('https://sheets.googleapis.com/v4/spreadsheets/'+encodeURIComponent(nutrition)+':batchUpdate'),JSON.stringify({requests}));
+  const plans=await contents(grant,{fitness,nutrition});
+  if(plans.kind!=='native')throw noAccess();
+ }
+ return {contents,provision};
 }

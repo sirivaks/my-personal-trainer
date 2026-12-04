@@ -8,6 +8,7 @@ export function MacPlanLinkPanel({link,subject,onLinked}:{link:MacPlanLink;subje
  const [fitness,setFitness]=useState(false),[nutrition,setNutrition]=useState(false);
  const [preview,setPreview]=useState<LinkPreview|null>(null);
  const [busy,setBusy]=useState(false),[message,setMessage]=useState('');
+ const [creation,setCreation]=useState<'idle'|'attempted'|'ready'>('idle');
  const state=link.status(subject).kind;
  async function action(run:()=>Promise<void>,fallback:string){
   if(busy)return;
@@ -25,6 +26,10 @@ export function MacPlanLinkPanel({link,subject,onLinked}:{link:MacPlanLink;subje
   {!open?<button className="secondary" type="button" onClick={()=>setOpen(true)}>{state==='linked'?'Review file links':'Link my plans'}</button>:
    <div>
     <p>Mac test only. Choose the two private test files; don’t use personal plans yet.</p>
+    {state==='empty'&&!fitness&&!nutrition&&creation==='idle'&&<button type="button" className="secondary" disabled={busy}
+     onClick={()=>void action(async()=>{setCreation('attempted');await link.createSynthetic(subject);setCreation('ready');},
+      'The test files could not be verified. Check Drive for any test file already created before retrying.')}>Create two private test files</button>}
+    {creation==='ready'&&<p role="status">Test files are ready. Use the buttons below to choose Eluniva QA Fitness Source and Eluniva QA Nutrition Source.</p>}
     <div className="row">
      <button type="button" className="secondary" disabled={busy} onClick={()=>void action(()=>choose('fitness'),'Could not select the Fitness document. Try again.')}>{fitness?'Change Fitness test document':'Choose Fitness test document'}</button>
      <button type="button" className="secondary" disabled={busy} onClick={()=>void action(()=>choose('nutrition'),'Could not select the Nutrition spreadsheet. Try again.')}>{nutrition?'Change Nutrition test spreadsheet':'Choose Nutrition test spreadsheet'}</button>

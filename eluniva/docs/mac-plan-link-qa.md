@@ -1,8 +1,8 @@
 # Mac plan linking: synthetic QA only
-Keep the personal Fitness document and Nutrition spreadsheet closed. This is a separate, read-only test on the existing `http://localhost:5173` origin. No Cloudflare, iPhone host, new OAuth client, wider Drive scope, or billing is needed for the implementation. The authorized scopes are still `openid` and `drive.file`. The production build cannot enter this mode.
+Keep the personal Fitness document and Nutrition spreadsheet closed. This is a separate synthetic test on the existing `http://localhost:5173` origin. No Cloudflare, iPhone host, new OAuth client, wider Drive scope, or billing is needed for the implementation. The authorized scopes are still `openid` and `drive.file`. The production build cannot enter this mode.
 
 ## Google configuration for a live run
-The owner previously verified Google OAuth, Drive and Sheets with an app-created workbook. A live two-file run additionally needs Google Picker API enabled in the same project, and a browser API key restricted to Google Picker API and the website restrictions documented in [Google’s Picker guide](https://developers.google.com/workspace/drive/picker/guides/web-picker#api-key): the Mac test origin and the Google Picker iframe referrer where required. Configure the key only in the local environment. It is not the OAuth client ID or client secret. Do not send it in chat, put it in Git, request broad scopes, or enable billing. The application derives the Picker app ID from the Cloud project number in the existing OAuth client ID. Fitness uses the existing Drive API’s plain-text export, so no separate Docs API is needed.
+The owner previously verified Google OAuth, Drive and Sheets with an app-created workbook. A live two-file run additionally needs Google Picker API enabled in the same project, and a browser API key restricted to Google Picker API and Google Drive API, with the website restrictions documented in [Google’s Picker guide](https://developers.google.com/workspace/drive/picker/guides/web-picker#api-key): the Mac test origin and the Google Picker iframe referrer where required. Configure the key only in the local environment. It is not the OAuth client ID or client secret. Do not send it in chat, put it in Git, request broad scopes, or enable billing. The application derives the Picker app ID from the Cloud project number in the existing OAuth client ID. Fitness uses the existing Drive API’s plain-text export, so no separate Docs API is needed.
 
 ## Run
 ```sh
@@ -18,12 +18,9 @@ VITE_ELUNIVA_SYNTHETIC_WRITES=false \
 npm run dev -- --host localhost --port 5173 --strictPort
 ```
 
-Set up only native test files in the Google account that signs in. Both files must be Restricted, owned by that account, and have this Drive file description: `Eluniva synthetic plan linking fixture v1. No personal data.`
+In Chrome on Mac, connect Google and open **Link my plans**. If you already have test files, use those. Otherwise click **Create two private test files**. This creates a fictional Google Doc and Sheet only, verifies that each is owner-only, and checks that their contents can be read. It does not select, link, share, or overwrite any file. If creation errors, check Drive for test files already created rather than repeating the action blindly.
 
-- Google Doc named `Eluniva QA Fitness Source`: its plain-text body is only the JSON shown in `fixtures/mac-link-fitness.json`.
-- Google Sheet named `Eluniva QA Nutrition Source`: tab `Eluniva_Link_QA`, cell A1 `ELUNIVA_SYNTHETIC_LINK_V1`, cell A2 contains the JSON from `fixtures/mac-link-nutrition.json` as literal text, not a formula.
-
-In Chrome on Mac: connect Google, open **Link my plans**, select the two test files, review both and confirm. Choose 7 December 2026 in the journal to see the synthetic training session; the food rotation applies each weekday. Disconnect, reload and reconnect in the same browser: both should load without the Picker. A different account should get first-time setup and no linked data. Test rejected access using only the fictional files. Do not change sharing on a personal file.
+Use the two Picker buttons to select **Eluniva QA Fitness Source** and **Eluniva QA Nutrition Source**. Review and confirm. Choose 7 December 2026 in the journal to see the synthetic training session. Disconnect, reload and reconnect in the same browser: both should load without choosing files again. A second authorized test account should see first-time setup, with no linked data. Test missing and revoked access on fictional files only. Do not select or change the sharing on a personal file.
 
 The build saves only the two synthetic file references under this Google identity in that browser; it does not store grants or file contents locally and never edits the selected sources. A fresh browser must link again. This mode does not validate the real document layouts or provide cross-device persistence, and it must not be used with personal files. Recovery, compatibility with the exact approved assets, and a separate personal-data approval remain outstanding.
 
