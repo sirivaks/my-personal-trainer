@@ -121,6 +121,11 @@ async function tokenIsAbsent(page:Page){
   expect(JSON.stringify(saved)).not.toContain(tokenTwo);
 }
 
+async function openHomeDailyMenu(page:Page) {
+  await page.getByRole('link',{name:'View daily menu',exact:true}).click();
+  await expect(page.getByRole('heading',{name:'My menu',exact:true})).toBeVisible();
+}
+
 test('setup explicitly creates only one private synthetic sheet and never persists the token',async({page,context})=>{
   const mock=await setup(context);
   await page.goto('/');
@@ -133,6 +138,7 @@ test('setup explicitly creates only one private synthetic sheet and never persis
   expect(requested.filter(value=>/auth\/(drive|spreadsheets)/.test(value))).toEqual([scope]);
   await create(page).click();
   await page.getByRole('navigation',{name:'Main navigation'}).waitFor();
+  await openHomeDailyMenu(page);
   await expect(page.getByText('Synthetic first account lunch',{exact:true})).toBeVisible();
   await expect(page.getByRole('button',{name:'Quick log',exact:true})).toBeHidden();
   await page.getByRole('navigation').getByRole('button',{name:'Nutrition',exact:true}).click();
@@ -149,6 +155,7 @@ test('setup explicitly creates only one private synthetic sheet and never persis
   await expect(page.getByText('Synthetic first account lunch',{exact:true})).toBeHidden();
   await tokenIsAbsent(page);
   await connect(page).click();
+  await openHomeDailyMenu(page);
   await expect(page.getByText('Synthetic first account lunch',{exact:true})).toBeVisible();
   expect(mock.external.filter(r=>r.method==='POST'&&r.url.hostname==='sheets.googleapis.com')).toHaveLength(1);
   await tokenIsAbsent(page);
@@ -198,6 +205,7 @@ test('disconnect and sign in with a different synthetic Google account',async({p
   await create(page).click();
   const nav=page.getByRole('navigation',{name:'Main navigation'});
   await nav.waitFor();
+  await openHomeDailyMenu(page);
   await expect(page.getByText('Synthetic first account lunch',{exact:true})).toBeVisible();
   await nav.getByRole('button',{name:'More',exact:true}).click();
   await page.getByRole('button',{name:'Disconnect Google Sheets',exact:true}).click();
@@ -213,6 +221,7 @@ test('disconnect and sign in with a different synthetic Google account',async({p
     console.log('second-account diagnostic',mock.external.slice(start).map(r=>[r.method,r.url.origin,r.url.pathname,r.auth==='Bearer '+tokenTwo?'second':r.auth==='Bearer '+token?'first':null]),'unexpected',mock.unexpected,'alert',await page.getByRole('alert').allTextContents());
     throw e;
   });
+  await openHomeDailyMenu(page);
   await expect(page.getByText('Synthetic second account lunch',{exact:true})).toBeVisible();
   await expect(page.getByText('Synthetic first account lunch',{exact:true})).toBeHidden();
   const accesses=mock.external.slice(start).filter(r=>r.method==='GET'&&r.url.host==='sheets.googleapis.com');
