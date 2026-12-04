@@ -1,3 +1,4 @@
+import {boundedSheetRanges,matchesSheetRange,SHEETS_GRID_FIELDS} from './sheetsGridBounds';
 import {safeId,type GrantSession} from './googleAuth';
 import {boundedJson,boundedText} from './liveSyntheticPlanTransport';
 import {parseNativeFitness} from './nativeFitnessSource';
@@ -57,20 +58,23 @@ export function makePersonalPlanSources(current:()=>GrantSession|null,fetcher:ty
   const before=await check();
   const doc=new URL('https://www.googleapis.com/drive/v3/files/'+encodeURIComponent(ids.fitness)+'/export');
   doc.searchParams.set('mimeType','text/plain');
-  const sheet=new URL('https://sheets.googleapis.com/v4/spreadsheets/'+encodeURIComponent(ids.nutrition)+'/values:batchGet');
-  for(const range of NATIVE_NUTRITION_RANGES)sheet.searchParams.append('ranges',range);
+  const spreadsheetUrl='https://sheets.googleapis.com/v4/spreadsheets/'+encodeURIComponent(ids.nutrition);
+  const grid=new URL(spreadsheetUrl);grid.searchParams.set('fields',SHEETS_GRID_FIELDS);
+  const ranges=boundedSheetRanges(await boundedJson(await get(grant,grid),48000),ids.nutrition,NATIVE_NUTRITION_RANGES,()=>invalidFile('nutrition'));
+  const sheet=new URL(spreadsheetUrl+'/values:batchGet');
+  for(const range of ranges)sheet.searchParams.append('ranges',range.a1);
   sheet.searchParams.set('valueRenderOption','UNFORMATTED_VALUE');sheet.searchParams.set('majorDimension','ROWS');
   const [text,payload]=await Promise.all([get(grant,doc,'text/plain').then(r=>boundedText(r,180000)),get(grant,sheet).then(r=>boundedJson(r,500000))]);
   const after=await check();
   if(after.some((v,i)=>v!==before[i]))throw new Error('A source changed during reading. Review both plans again.');
   const result=obj(payload);
-  if(result.spreadsheetId!==ids.nutrition||!Array.isArray(result.valueRanges)||result.valueRanges.length!==NATIVE_NUTRITION_RANGES.length)throw invalidFile('nutrition');
+  if(result.spreadsheetId!==ids.nutrition||!Array.isArray(result.valueRanges)||result.valueRanges.length!==ranges.length)throw invalidFile('nutrition');
   const tabs:Record<string,unknown[][]>={};
-  NATIVE_NUTRITION_RANGES.forEach((range,i)=>{
-   const tab=range.split('!')[0],value=obj((result.valueRanges as unknown[])[i]);
-   if(value.range!==range&&value.range!=="'"+tab+"'!"+range.split('!')[1])throw invalidFile('nutrition');
-   if(!Array.isArray(value.values)||!value.values.every(row=>Array.isArray(row)))throw invalidFile('nutrition');
-   tabs[tab]=value.values as unknown[][];
+  ranges.forEach((range,i)=>{
+   const value=obj((result.valueRanges as unknown[])[i]);
+   if(!matchesSheetRange(value.range,range)||(value.majorDimension!==undefined&&value.majorDimension!=='ROWS')||
+      !Array.isArray(value.values)||value.values.length>range.rows||!value.values.every(row=>Array.isArray(row)&&row.length<=range.columns))throw invalidFile('nutrition');
+   tabs[range.tab]=value.values as unknown[][];
   });
   let fitness,nutrition;
   try{fitness=parseNativeFitness(text,startDate);}catch{throw invalidFile('fitness');}

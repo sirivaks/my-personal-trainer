@@ -1,3 +1,4 @@
+import {boundedSheetRanges,matchesSheetRange,SHEETS_GRID_FIELDS} from './sheetsGridBounds';
 import {safeId,type GrantSession} from './googleAuth';
 import {boundedJson} from './liveSyntheticPlanTransport';
 import {empty,type MealLog,type Snapshot} from '../domain/models';
@@ -84,16 +85,20 @@ export function makeLegacyPersonalJournal(current:()=>GrantSession|null,fetcher:
       (f.appProperties&&typeof obj(f.appProperties).elunivaEnvironment==='string'))throw unreadable();
    return f.version;
   }
-  const before=await verify(),values=new URL('https://sheets.googleapis.com/v4/spreadsheets/'+encodeURIComponent(id)+'/values:batchGet');
-  for(const range of ranges)values.searchParams.append('ranges',range);
+  const before=await verify(),base='https://sheets.googleapis.com/v4/spreadsheets/'+encodeURIComponent(id);
+  const grid=new URL(base);grid.searchParams.set('fields',SHEETS_GRID_FIELDS);
+  const bounded=boundedSheetRanges(await get(grant,grid,48000),id,ranges,unreadable);
+  const values=new URL(base+'/values:batchGet');
+  for(const range of bounded)values.searchParams.append('ranges',range.a1);
   values.searchParams.set('valueRenderOption','UNFORMATTED_VALUE');
   const response=await get(grant,values,1_000_000);
   if(response.spreadsheetId!==id||!Array.isArray(response.valueRanges)||response.valueRanges.length!==ranges.length)throw unreadable();
   const vr=response.valueRanges;
-  const tabs=Object.fromEntries(ranges.map((range,i)=>{
-   const t=range.split('!')[0],item=obj(vr[i]);
-   if(item.range!==range&&item.range!=="'"+t+"'!"+range.split('!')[1])throw unreadable();
-   return [t,item.values];
+  const tabs=Object.fromEntries(bounded.map((range,i)=>{
+   const item=obj(vr[i]);
+   if(!matchesSheetRange(item.range,range)||(item.majorDimension!==undefined&&item.majorDimension!=='ROWS')||
+      !Array.isArray(item.values)||item.values.length>range.rows)throw unreadable();
+   return [range.tab,item.values];
   })) as Record<Tab,unknown>;
   if(await verify()!==before)throw new Error('The archive changed while it was loading. Try again.');
   const data=await parseLegacyHistory(tabs,grant.account.id+':'+id);

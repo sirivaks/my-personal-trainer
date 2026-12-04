@@ -10,7 +10,9 @@ const previewOnly=process.env.ELUNIVA_AUTOMATED_LEVEL==='preview';
 const access='ya29.automated-pilot-value-not-real';
 const gaps=/Create (two )?private test files|Start with an empty journal|Enter as Rowan|Enter as Jules|Try a fictional programme|Back to demo day|Demo only/i;
 test('the normal Mac app has no demo entry and restores only the authorized owner plans',async({page,context})=>{
- let account='owner@example.test',subject=originalOwner,shared=false,reads=0,journalReads=0,saves=0;
+ let account='owner@example.test',subject=originalOwner,shared=false,reads=0,journalReads=0,saves=0,metadataReads=0;
+ let denyFirstRead=true,releaseReview:()=>void=()=>{};
+ const firstReview=new Promise<void>(resolve=>{releaseReview=resolve;});
  const originalRow={id:'prior-record-id',date:'2026-12-07',name:'Earlier recorded meal',portion:null,calories:110,protein:null,carbs:null,fat:null,fibre:null,mealSlot:'breakfast'};
  const rows:unknown[][]=[[...SHEETS_HEADER],[1,'prior-operation',originalOwner,'meals',originalRow.id,0,'save','2026-12-07T02:00:00.000Z',JSON.stringify(originalRow)]];
  await context.route('**/*',async route=>{
@@ -53,9 +55,21 @@ test('the normal Mac app has no demo entry and restores only the authorized owne
     mimeType:'application/vnd.google-apps.'+(isDoc?'document':'spreadsheet'),version:'17',
     trashed:false,isAppAuthorized:true,ownedByMe:true,shared,permissions:shared?[{type:'user',role:'owner'},{type:'anyone',role:'reader'}]:[{type:'user',role:'owner'}]});
   }
+  if(u.host==='sheets.googleapis.com'&&path==='/v4/spreadsheets/'+sheetId){
+   metadataReads++;
+   expect(u.searchParams.get('fields')).toContain('gridProperties');
+   return reply({spreadsheetId:sheetId,sheets:Object.keys(nativeTabs).map((title,sheetId)=>({properties:{title,sheetId,sheetType:'GRID',gridProperties:{rowCount:100,columnCount:12}}}))});
+  }
   if(u.host==='sheets.googleapis.com'&&path==='/v4/spreadsheets/'+sheetId+'/values:batchGet'){
-   reads++;const ranges=u.searchParams.getAll('ranges');
-   return reply({spreadsheetId:sheetId,valueRanges:ranges.map(range=>({range,values:nativeTabs[range.split('!')[0]]}))});
+   reads++;
+   expect(metadataReads).toBeGreaterThan(0);
+   const ranges=u.searchParams.getAll('ranges').map(range=>range.replaceAll("'",''));
+   expect(ranges).toEqual(['Programme!A1:B100','Rotation!A1:B16','Recipes!A1:J100','Ingredients!A1:I100','Daily_totals!A1:F65','Coffee!A1:E100']);
+   if(denyFirstRead){
+    denyFirstRead=false;await firstReview;
+    return route.fulfill({status:403,contentType:'application/json',headers,body:JSON.stringify({error:{message:'private provider detail must not be displayed'}})});
+   }
+   return reply({spreadsheetId:sheetId,valueRanges:ranges.map(range=>{const [name,cells]=range.split('!');return {range:"'"+name+"'!"+cells,values:nativeTabs[name]};})});
   }
   return route.abort();
  });
@@ -72,7 +86,17 @@ test('the normal Mac app has no demo entry and restores only the authorized owne
  await button('Choose your files').click();
  await button('Choose Fitness document').click();
  await button('Choose Nutrition spreadsheet').click();
- await button('Review both plans').click();
+ const review=button('Review both plans');
+ await review.click();
+ try{
+  await expect(page.getByRole('status').filter({hasText:'Opening both plans'})).toBeVisible();
+  await expect(review).toBeDisabled();
+  await expect(button('Activate plans')).toHaveCount(0);
+ }finally{releaseReview();}
+ await expect(page.getByRole('alert')).toContainText(/Google|Drive|spreadsheet/i);
+ await expect(page.getByText('private provider detail must not be displayed')).toHaveCount(0);
+ await expect(review).toBeEnabled();
+ await review.click();
  await expect(page.getByRole('region',{name:'Private plan preview'})).toContainText('Test grain bowl');
  expect(await page.evaluate(()=>localStorage.length)).toBe(0);
  if(previewOnly){
