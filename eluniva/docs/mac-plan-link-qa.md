@@ -26,3 +26,16 @@ Set up only native test files in the Google account that signs in. Both files mu
 In Chrome on Mac: connect Google, open **Link my plans**, select the two test files, review both and confirm. Choose 7 December 2026 in the journal to see the synthetic training session; the food rotation applies each weekday. Disconnect, reload and reconnect in the same browser: both should load without the Picker. A different account should get first-time setup and no linked data. Test rejected access using only the fictional files. Do not change sharing on a personal file.
 
 The build saves only the two synthetic file references under this Google identity in that browser; it does not store grants or file contents locally and never edits the selected sources. A fresh browser must link again. This mode does not validate the real document layouts or provide cross-device persistence, and it must not be used with personal files. Recovery, compatibility with the exact approved assets, and a separate personal-data approval remain outstanding.
+
+## Native-layout development coverage
+
+The same Mac test flow has a second, synthetic-only layout that exercises a native Google Doc's
+human-readable training sections and a Google Sheet with structured programme, rotation, recipe,
+ingredient, daily total, and coffee tabs. The browser test supplies fabricated examples for both
+formats, edits a source between connections, and checks account isolation and revoked access. The
+native test uses the same test filenames with an independent exact description marker. Unmarked
+source files never enter this test flow. No test requires changing or duplicating a personal file.
+
+This read-only layout preserves authored exercise instructions, portions, nutrient values and target
+ranges, without turning unspecified duration into a timer or a nutrient range into a single number.
+Source contents are not saved to browser storage. Real file linking and activation are still disabled.

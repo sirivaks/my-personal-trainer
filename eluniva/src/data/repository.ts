@@ -1,3 +1,4 @@
+import type {NativeLinkedPlans} from './macPlanLinkSources';
 import {openMacPlanLinkRepository,type MacPlanLink} from './macPlanLinkRepository';
 import {openLiveSyntheticPlanRepository} from './liveSyntheticPlanRepository';
 import {openGoogleRepository} from './googleRepository';
@@ -10,7 +11,7 @@ import {demoDays,empty,DEMO_ACCOUNTS,EMPTY_PREVIEW_ACCOUNT,type Account,type Day
 import type {RecordStore, SessionAccess} from '../domain/ports';
 import {datedProgramme,readProgrammeActivation,syntheticActivation,withProgrammeDays,type ProgrammeActivation} from '../domain/programmes';
 type Entity = WorkoutLog | MealLog | StepLog | CustomWorkout;
-export type RepositorySnapshot = Snapshot & {programme?: ProgrammeActivation; importedProgramme?: ImportedProgrammeActivation; nutritionPlan?: MealRotationPlan};
+export type RepositorySnapshot = Snapshot & {programme?: ProgrammeActivation; importedProgramme?: ImportedProgrammeActivation; nutritionPlan?: MealRotationPlan; nativeLinkedPlans?: NativeLinkedPlans};
 export interface Repository extends RecordStore, SessionAccess {
  read(account:string):Promise<RepositorySnapshot>;
  activateProgramme?:(account:string)=>Promise<RepositorySnapshot>;

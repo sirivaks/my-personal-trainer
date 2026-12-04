@@ -50,6 +50,7 @@ export function openMacPlanLinkRepository(clientId:string,key:string):Repository
   return {fitness:data.fitness,nutrition:data.nutrition};
  }
  function result(g:GrantSession,plans:Awaited<ReturnType<typeof sources.contents>>):RepositorySnapshot{
+  if(plans.kind==='native')return {...empty,nativeLinkedPlans:plans.native};
   const importedProgramme:ImportedProgrammeActivation={schemaVersion:1,environment:'live-synthetic-plans',
    accountId:g.account.id,startDate:plans.startDate,programme:plans.programme};
   return {...empty,days:withImportedProgrammeDays([],importedProgramme),importedProgramme,nutritionPlan:plans.nutritionPlan};
@@ -92,6 +93,7 @@ export function openMacPlanLinkRepository(clientId:string,key:string):Repository
     const ids=getSelection(),plans=await sources.contents(g,ids);
     if(current(subject)!==g)throw new Error('Reconnect Google to continue.');
     ready={ids,plans};
+    if(plans.kind==='native')return {fitness:plans.native.fitness.name,nutrition:'Daily menus and recipes',startDate:plans.startDate};
     return {fitness:plans.programme.name,nutrition:plans.nutritionPlan.rotation.menus.map(x=>x.name).join(', '),startDate:plans.startDate};
    }finally{resolving=false;}
   },

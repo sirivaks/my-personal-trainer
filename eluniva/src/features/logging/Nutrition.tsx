@@ -1,3 +1,5 @@
+import {NativeLinkedNutrition} from '../../components/NativeLinkedPlanViews';
+import type {NativeNutritionPlan} from '../../data/nutritionWorkbookImport';
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { nutrientFields, parseNutrient } from './validation';
@@ -17,6 +19,7 @@ export interface NutritionProps {
   syntheticRotationAccountId?: string;
   rehearsalRotation?: RehearsalRotation;
   liveSyntheticPlan?: MealRotationPlan;
+  nativeLinkedPlan?: NativeNutritionPlan;
   menuOpen?: boolean;
   onOpenMenu?: () => void;
   onBackFromMenu?: () => void;
@@ -62,7 +65,7 @@ function makeDraft(date: string, mealSlot?: MealSlot, name = '', mode: Draft['mo
 }
 
 export function Nutrition({
-  date, plannedMeal, firstUse = false, meals, saveMeal, removeMeal, readOnly = false, syntheticRotationAccountId, rehearsalRotation, liveSyntheticPlan, menuOpen: controlledMenu, onOpenMenu, onBackFromMenu, onOpenDiary, onDateChange,
+  date, plannedMeal, firstUse = false, meals, saveMeal, removeMeal, readOnly = false, syntheticRotationAccountId, rehearsalRotation, liveSyntheticPlan, nativeLinkedPlan, menuOpen: controlledMenu, onOpenMenu, onBackFromMenu, onOpenDiary, onDateChange,
 }: NutritionProps) {
   const id = useId();
   const [localMenu, setLocalMenu] = useState(false);
@@ -327,7 +330,7 @@ export function Nutrition({
         sizes="(min-width: 760px) 712px, calc(100vw - 40px)" alt="" width={960} height={540}
         onError={() => widePhotoFailed ? setPhotoFailed(true) : setWidePhotoFailed(true)}/>}
     </figure>}
-    {liveSyntheticPlan ? <LiveSyntheticNutritionPlan plan={liveSyntheticPlan} date={date}/> : syntheticRotationAccountId && !readOnly
+    {nativeLinkedPlan ? <NativeLinkedNutrition plan={nativeLinkedPlan} date={date}/> : liveSyntheticPlan ? <LiveSyntheticNutritionPlan plan={liveSyntheticPlan} date={date}/> : syntheticRotationAccountId && !readOnly
       ? <MealRotationPreview key={syntheticRotationAccountId} date={date} owner={syntheticRotationAccountId} rehearsal={rehearsalRotation}
         manage={manage} onManage={() => setManage(true)} onSetupDone={() => setManage(false)}
         actionsDisabled={pending || !!form} onDraft={(slot, recipe, element) => {
